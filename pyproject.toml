@@ -1,0 +1,36 @@
+[project]
+name = "nextrack"
+version = "0.1.0"
+description = "Downloads the Tracks of a YouTube Music Playlist as audio files for a DJ library"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "yt-dlp[default,deno]>=2026.12.12",
+    "ytmusicapi>=1.12.5",
+]
+
+[project.scripts]
+nextrack = "nextrack.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.18",
+    "pytest>=9.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib -m 'not live'"
+markers = ["live: talks to the real YouTube; run with `pytest -m live`"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["deno", "yt_dlp.*"]
+ignore_missing_imports = true

@@ -1,0 +1,115 @@
+{
+  "id": "PLUhmFMjOHcoOWjB2Mc46Y48nd26g2KgUb",
+  "privacy": "PUBLIC",
+  "title": "Tech House Playlist 2024 - Top 100 Tech House Songs of 2024",
+  "trackCount": 91,
+  "tracks": [
+    {
+      "videoId": "0RlxUPQgAIM",
+      "title": "Sientela (Radio Edit)",
+      "artists": [
+        {
+          "name": "David Novacek",
+          "id": "UCGhBu4wN-ZAJH2QxiCzM3Iw"
+        },
+        {
+          "name": "George Cooper",
+          "id": "UCOuV39OwD4jAtA4TZjVYI7A"
+        }
+      ],
+      "album": {
+        "name": "Sientela",
+        "id": "MPREb_KBkpsYpuOTc"
+      },
+      "likeStatus": "INDIFFERENT",
+      "inLibrary": false,
+      "pinnedToListenAgain": false,
+      "isAvailable": true,
+      "isExplicit": false,
+      "videoType": "MUSIC_VIDEO_TYPE_ATV",
+      "views": null,
+      "communityVoteStatus": null,
+      "duration": "3:10",
+      "duration_seconds": 190,
+      "creditsBrowseId": "MPTC0RlxUPQgAIM"
+    },
+    {
+      "videoId": "cS-kmwDhBAQ",
+      "title": "Somebody",
+      "artists": [
+        {
+          "name": "FISHER",
+          "id": "UCGk4JI4WxzHAubPFBiF16qQ"
+        },
+        {
+          "name": "Gotye",
+          "id": "UCcrR-Or3AH2RKJqOntiD_Tw"
+        },
+        {
+          "name": "Chris Lake",
+          "id": "UCzGyYV9dVe0jB960FrlAR8g"
+        }
+      ],
+      "album": null,
+      "likeStatus": "INDIFFERENT",
+      "inLibrary": false,
+      "pinnedToListenAgain": false,
+      "isAvailable": true,
+      "isExplicit": false,
+      "videoType": "MUSIC_VIDEO_TYPE_OMV",
+      "views": null,
+      "communityVoteStatus": null,
+      "duration": "2:36",
+      "duration_seconds": 156
+    },
+    {
+      "videoId": "rapOi7-_CHE",
+      "title": "Matt Sassari - Give It to Me - Full Vocal Mix",
+      "artists": [
+        {
+          "name": "Cr2 Records",
+          "id": "UCEgBAC2vyHJBbJuQNNuMFzA"
+        }
+      ],
+      "album": null,
+      "likeStatus": "INDIFFERENT",
+      "inLibrary": false,
+      "pinnedToListenAgain": false,
+      "isAvailable": true,
+      "isExplicit": false,
+      "videoType": "MUSIC_VIDEO_TYPE_UGC",
+      "views": null,
+      "communityVoteStatus": null,
+      "duration": "1:43",
+      "duration_seconds": 103
+    },
+    {
+      "videoId": null,
+      "title": "No Scrubs",
+      "artists": [
+        {
+          "name": "Kevin McKay",
+          "id": null
+        },
+        {
+          "name": "Giovi",
+          "id": null
+        }
+      ],
+      "album": {
+        "name": "No Scrubs",
+        "id": null
+      },
+      "likeStatus": null,
+      "inLibrary": null,
+      "pinnedToListenAgain": null,
+      "isAvailable": false,
+      "isExplicit": false,
+      "videoType": null,
+      "views": null,
+      "communityVoteStatus": null,
+      "duration": "2:08",
+      "duration_seconds": 128
+    }
+  ]
+}
