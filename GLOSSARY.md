@@ -12,6 +12,14 @@ _Avoid_: source list, queue
 A single entry of a Playlist, as it appears there.
 _Avoid_: song, video, item
 
+**Greyed-out Track**:
+A **Track** that YouTube Music shows in the Playlist but does not play. YouTube itself may still play it, in which case it can be downloaded all the same.
+_Avoid_: disabled track, hidden track
+
+**Unavailable Track**:
+A **Greyed-out Track** that YouTube does not play either, so there is nothing to download. A Track whose download fails for any other reason is not unavailable.
+_Avoid_: dead track, missing track, failed track
+
 **Extended Mix**:
 A longer version of a **Track** by the same artists, made for DJs, whose title differs from the Track's only by its **Extended Label**. A remix by someone else is a different recording, never an Extended Mix of the original.
 _Avoid_: long version, club version
