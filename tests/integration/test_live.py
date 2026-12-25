@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from nextrack.audio import YouTube, save_audio
+from nextrack.audio import save_audio
 from nextrack.cli import main
+from nextrack.youtube import YouTube
 
 pytestmark = pytest.mark.live
 
@@ -24,7 +25,7 @@ def codec(file: Path) -> str:
     return " ".join(stream["codec_name"] for stream in json.loads(probe.stdout)["streams"])
 
 
-class EmptyFiles:
+class EmptyFiles(YouTube):
     """Stands in for the download, so that the test does not fetch hours of audio."""
 
     def fetch(self, video_id: str, directory: Path) -> Path:
@@ -39,6 +40,16 @@ def test_real_playlist_is_read_without_a_login(tmp_path: Path) -> None:
     names = [file.name for file in tmp_path.iterdir()]
     assert "Sunbeam - Outside World (Seismic Remix).m4a" in names
     assert "Tiefundton - HARD TIMES (HARDTECHNO BOOTLEG').m4a" in names
+
+
+def test_uploads_that_only_youtube_plays_are_found(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # YouTube Music greys out both videos of this Playlist.
+    greyed_out = "https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"
+
+    assert main([greyed_out, "-o", str(tmp_path)], youtube=EmptyFiles()) == 0
+    assert "2 downloaded" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

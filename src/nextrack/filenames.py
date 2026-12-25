@@ -14,10 +14,9 @@ _TEMPLATE = "%(name).250B.%(ext)s"
 
 def file_name(track: Track) -> str:
     """The name yt-dlp gives the file, with characters Windows forbids replaced."""
-    name = f"{', '.join(track.artists)} - {track.title}"
-    return str(_namer().prepare_filename({"name": name, "ext": EXTENSION}))
+    return str(_ytdl().prepare_filename({"name": track.label, "ext": EXTENSION}))
 
 
 @cache
-def _namer() -> YoutubeDL:
+def _ytdl() -> YoutubeDL:
     return YoutubeDL({"quiet": True, "windowsfilenames": True, "outtmpl": _TEMPLATE})

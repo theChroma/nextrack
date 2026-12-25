@@ -1,6 +1,6 @@
 """Reading a Playlist from YouTube Music."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 from urllib.parse import parse_qs, urlsplit
 
@@ -22,6 +22,21 @@ class PlaylistSource(Protocol):
     def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]: ...
 
 
+@dataclass(frozen=True)
+class Video:
+    """An entry of a Playlist as YouTube lists it, rather than YouTube Music."""
+
+    id: str
+    title: str | None
+    """None if the video was deleted or is private."""
+    channel: str | None
+
+
+class VideoListing(Protocol):
+    def list_videos(self, playlist_id: str) -> list[Video]:
+        """Raises PlaylistUnreadable."""
+
+
 def playlist_id_from_url(url: str) -> str:
     try:
         parts = urlsplit(url)
@@ -38,16 +53,23 @@ def playlist_id_from_url(url: str) -> str:
 @dataclass(frozen=True)
 class Track:
     video_id: str | None
-    """None if YouTube Music lists the Track but no longer plays it."""
+    """None if there is no video to download."""
     title: str
     artists: tuple[str, ...]
+    greyed_out: bool = False
+    """YouTube Music shows the Track but does not play it. YouTube itself may still do."""
+
+    @property
+    def label(self) -> str:
+        return " - ".join(filter(None, (", ".join(self.artists), self.title)))
 
 
 def track_from_entry(entry: dict[str, Any]) -> Track:
     return Track(
         video_id=entry["videoId"],
         title=entry["title"],
-        artists=tuple(artist["name"] for artist in entry["artists"]),
+        artists=tuple(artist["name"] for artist in entry["artists"] or ()),
+        greyed_out=entry["videoId"] is None,
     )
 
 
@@ -57,7 +79,7 @@ class Playlist:
     tracks: tuple[Track, ...]
 
 
-def read_playlist(source: PlaylistSource, playlist_id: str) -> Playlist:
+def read_playlist(source: PlaylistSource, listing: VideoListing, playlist_id: str) -> Playlist:
     try:
         playlist = source.get_playlist(playlist_id, limit=None)
     except KeyError:
@@ -68,4 +90,35 @@ def read_playlist(source: PlaylistSource, playlist_id: str) -> Playlist:
         ) from None
     except (YTMusicError, RequestException) as error:
         raise PlaylistUnreadable(f"Could not read the Playlist: {error}") from error
-    return Playlist(playlist["title"], tuple(map(track_from_entry, playlist["tracks"])))
+    tracks = tuple(map(track_from_entry, playlist["tracks"]))
+    if any(track.greyed_out or track.artists == _NO_NAME for track in tracks):
+        tracks = _completed(tracks, listing.list_videos(playlist_id))
+    return Playlist(playlist["title"], tracks)
+
+
+# What YouTube Music now and then reports instead of the channel name.
+_NO_NAME = ("null",)
+
+
+def _completed(tracks: tuple[Track, ...], videos: list[Video]) -> tuple[Track, ...]:
+    """Fill in what YouTube Music leaves out: greyed-out Tracks have no video ID there.
+
+    Those are matched by title. Videos without any counterpart are not added: YouTube Music
+    replaces some videos by the song, so they may be in the Playlist already under another ID.
+    """
+    channels = {video.id: video.channel for video in videos}
+    known_ids = {track.video_id for track in tracks}
+    unclaimed = [video for video in videos if video.id not in known_ids]
+
+    def completed(track: Track) -> Track:
+        if track.greyed_out:
+            video = next((video for video in unclaimed if video.title == track.title), None)
+            if video:
+                unclaimed.remove(video)
+                track = replace(track, video_id=video.id)
+        channel = channels.get(track.video_id or "")
+        if track.artists == _NO_NAME and channel:
+            track = replace(track, artists=(channel,))
+        return track
+
+    return tuple(map(completed, tracks))

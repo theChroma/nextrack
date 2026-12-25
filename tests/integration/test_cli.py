@@ -11,12 +11,14 @@ import pytest
 
 from nextrack.audio import DownloadFailed
 from nextrack.cli import main
+from nextrack.playlist import Video
 
 URL = "https://music.youtube.com/playlist?list=PLUhmFMjOHcoOWjB2Mc46Y48nd26g2KgUb"
 
 SONG = "David Novacek, George Cooper - Sientela (Radio Edit).m4a"
 MUSIC_VIDEO = "FISHER, Gotye, Chris Lake - Somebody.m4a"
 USER_UPLOAD = "Cr2 Records - Matt Sassari - Give It to Me - Full Vocal Mix.m4a"
+GREYED_OUT = "Kevin McKay, Giovi - No Scrubs.m4a"
 
 
 class FakeYouTubeMusic:
@@ -33,8 +35,13 @@ class FakeYouTubeMusic:
 
 
 class FakeYouTube:
+    """Knows the video of the entry that YouTube Music shows greyed out."""
+
     def __init__(self, broken: str | None = None) -> None:
         self.broken = broken
+
+    def list_videos(self, playlist_id: str) -> list[Video]:
+        return [Video("greyed-out", "No Scrubs", "Kevin McKay")]
 
     def fetch(self, video_id: str, directory: Path) -> Path:
         if video_id == self.broken:
@@ -62,22 +69,26 @@ def files_in(directory: Path) -> dict[str, str]:
     return {file.name: file.read_text() for file in directory.iterdir()}
 
 
-def test_every_available_track_is_downloaded_as_it_is(tmp_path: Path) -> None:
-    nextrack(URL, "-o", str(tmp_path))
+def test_every_track_is_downloaded_as_it_is(tmp_path: Path) -> None:
+    exit_code = nextrack(URL, "-o", str(tmp_path))
 
+    assert exit_code == 0
     assert files_in(tmp_path) == {
         SONG: "audio of 0RlxUPQgAIM",
         MUSIC_VIDEO: "audio of cS-kmwDhBAQ",
         USER_UPLOAD: "audio of rapOi7-_CHE",
+        GREYED_OUT: "audio of greyed-out",
     }
 
 
-def test_unavailable_track_is_reported_and_the_others_are_downloaded(
+def test_unavailable_track_is_reported_and_the_run_goes_on(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    exit_code = nextrack(URL, "-o", str(tmp_path))
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="greyed-out"))
 
-    assert "[4/4] Not available on YouTube Music: Kevin McKay, Giovi - No Scrubs" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "[4/4] Not available: Kevin McKay, Giovi - No Scrubs" in output
+    assert "3 downloaded, 0 already there, 1 not available" in output
     assert exit_code == 1
 
 

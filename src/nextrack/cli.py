@@ -6,26 +6,33 @@ import shutil
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Protocol
 
 from ytmusicapi import YTMusic
 
-from nextrack.audio import AudioSource, DownloadFailed, YouTube, save_audio
+from nextrack.audio import AudioSource, DownloadFailed, save_audio
 from nextrack.filenames import file_name
 from nextrack.playlist import (
     InvalidPlaylistUrl,
     Playlist,
     PlaylistSource,
     PlaylistUnreadable,
+    VideoListing,
     playlist_id_from_url,
     read_playlist,
 )
+from nextrack.youtube import YouTube
+
+
+class YouTubeSource(AudioSource, VideoListing, Protocol):
+    pass
 
 
 def main(
     argv: Sequence[str] | None = None,
     *,
     youtube_music: PlaylistSource | None = None,
-    youtube: AudioSource | None = None,
+    youtube: YouTubeSource | None = None,
 ) -> int:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
@@ -46,10 +53,11 @@ def main(
                 "and make sure it is on your PATH."
             )
 
+    youtube = youtube or YouTube()
     try:
-        playlist = read_playlist(youtube_music or YTMusic(), playlist_id)
+        playlist = read_playlist(youtube_music or YTMusic(), youtube, playlist_id)
         args.output.mkdir(parents=True, exist_ok=True)
-        return _download(playlist, args.output, youtube or YouTube())
+        return _download(playlist, args.output, youtube)
     except PlaylistUnreadable as error:
         return _fail(str(error))
     except OSError as error:
@@ -87,18 +95,20 @@ def _download(playlist: Playlist, directory: Path, youtube: AudioSource) -> int:
         if target.exists():
             print(f"{position} Already exists, skipped: {name}")
             skipped += 1
-        elif track.video_id is None:
-            print(
-                f"{position} Not available on YouTube Music: "
-                f"{', '.join(track.artists)} - {track.title}"
-            )
+            continue
+        if track.video_id is None:
+            print(f"{position} Not available: {track.label}")
+            unavailable += 1
+            continue
+        print(f"{position} Downloading: {name}", flush=True)
+        try:
+            save_audio(youtube, track.video_id, target)
+        except DownloadFailed as error:
+            if not track.greyed_out:
+                return _fail(f"Download failed: {error}")
+            print(f"{position} Not available: {track.label} ({error})")
             unavailable += 1
         else:
-            print(f"{position} Downloading: {name}", flush=True)
-            try:
-                save_audio(youtube, track.video_id, target)
-            except DownloadFailed as error:
-                return _fail(f"Download failed: {error}")
             downloaded += 1
     print(f"Done: {downloaded} downloaded, {skipped} already there, {unavailable} not available")
     return 1 if unavailable else 0

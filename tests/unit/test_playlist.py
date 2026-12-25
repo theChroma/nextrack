@@ -1,6 +1,15 @@
+from typing import Any
+
 import pytest
 
-from nextrack.playlist import InvalidPlaylistUrl, Track, playlist_id_from_url, track_from_entry
+from nextrack.playlist import (
+    InvalidPlaylistUrl,
+    Track,
+    Video,
+    playlist_id_from_url,
+    read_playlist,
+    track_from_entry,
+)
 
 
 @pytest.mark.parametrize(
@@ -45,7 +54,59 @@ def test_track_keeps_title_and_all_artists_in_order() -> None:
     assert track_from_entry(entry) == Track("cS-kmwDhBAQ", "Somebody", ("FISHER", "Gotye"))
 
 
-def test_entry_without_video_is_an_unavailable_track() -> None:
-    entry = {"videoId": None, "title": "No Scrubs", "artists": [{"name": "Giovi", "id": None}]}
+def test_track_is_labelled_with_artists_and_title() -> None:
+    assert Track("id", "Somebody", ("FISHER", "Gotye")).label == "FISHER, Gotye - Somebody"
 
-    assert track_from_entry(entry).video_id is None
+
+def test_track_without_artists_is_labelled_with_its_title() -> None:
+    track = track_from_entry({"videoId": "id", "title": "Somebody", "artists": None})
+
+    assert track.label == "Somebody"
+
+
+def entry(video_id: str | None, title: str, artist: str = "Artist") -> dict[str, Any]:
+    return {"videoId": video_id, "title": title, "artists": [{"name": artist, "id": None}]}
+
+
+def tracks(entries: list[dict[str, Any]], videos: list[Video]) -> tuple[Track, ...]:
+    """The Tracks nextrack sees, given what YouTube Music and YouTube list for a Playlist."""
+
+    class YouTubeMusic:
+        def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]:
+            return {"title": "Playlist", "tracks": entries}
+
+    class YouTube:
+        def list_videos(self, playlist_id: str) -> list[Video]:
+            return videos
+
+    return read_playlist(YouTubeMusic(), YouTube(), "PL").tracks
+
+
+def test_greyed_out_track_gets_its_video_from_youtube() -> None:
+    found = tracks(
+        [entry("a", "Foo"), entry(None, "Bar", "Uploader")],
+        [Video("a", "Foo", "Artist"), Video("b", "Bar", "Uploader")],
+    )
+
+    assert found == (Track("a", "Foo", ("Artist",)), Track("b", "Bar", ("Uploader",), greyed_out=True))
+
+
+def test_greyed_out_track_is_not_mistaken_for_a_playable_one_with_the_same_title() -> None:
+    found = tracks(
+        [entry("a", "Foo"), entry(None, "Foo"), entry(None, "Foo")],
+        [Video("a", "Foo", "Artist"), Video("b", "Foo", "Artist"), Video("c", "Foo", "Artist")],
+    )
+
+    assert [track.video_id for track in found] == ["a", "b", "c"]
+
+
+def test_greyed_out_track_unknown_to_youtube_has_no_video() -> None:
+    found = tracks([entry(None, "Bar")], [Video("x", None, None)])
+
+    assert found == (Track(None, "Bar", ("Artist",), greyed_out=True),)
+
+
+def test_channel_name_is_used_where_youtube_music_reports_null() -> None:
+    found = tracks([entry("a", "Foo", "null")], [Video("a", "Foo", "DJ Chris da Bull")])
+
+    assert found == (Track("a", "Foo", ("DJ Chris da Bull",)),)
