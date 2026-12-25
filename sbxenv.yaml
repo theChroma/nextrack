@@ -1,0 +1,7 @@
+schemaVersion: "1"
+name: nextrack
+workspace: .
+lifecycle:
+  postCreate:
+    - name: Allow YouTube
+      command: sbx policy allow network --sandbox nextrack "music.youtube.com,www.youtube.com,*.googlevideo.com,i.ytimg.com,*.googleusercontent.com"
