@@ -1,0 +1,29 @@
+# nextrack
+
+Prepares tracks from a YouTube Music playlist for a DJ library by downloading the best available version of each track as an audio file.
+
+## Language
+
+**Playlist**:
+A YouTube Music playlist the user hands to nextrack as the source of tracks. nextrack only reads it, never modifies it.
+_Avoid_: source list, queue
+
+**Track**:
+A single entry of a Playlist, as it appears there.
+_Avoid_: song, video, item
+
+**Extended Mix**:
+A longer version of a **Track** by the same artists, made for DJs, whose title differs from the Track's only by its **Extended Label**. A remix by someone else is a different recording, never an Extended Mix of the original.
+_Avoid_: long version, club version
+
+**Extended Label**:
+The part of a title that marks an **Extended Mix**, such as "Extended Mix", "Extended Version" or "Extended Remix".
+_Avoid_: suffix, tag
+
+**Preferred Version**:
+The version of a Track that nextrack downloads: its Extended Mix if one is found, otherwise the Track itself.
+_Avoid_: replacement, resolved track, best version
+
+**Duplicate**:
+A Track whose Preferred Version is the same as that of an earlier Track in the Playlist, even if the two Tracks themselves differ. Two versions are the same if they are the same YouTube Music entry, or have the same artists and the same full title.
+_Avoid_: double, repeat
