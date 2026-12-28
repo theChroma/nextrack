@@ -41,5 +41,5 @@ The version of a Track that nextrack downloads: its Extended Mix if one is found
 _Avoid_: replacement, resolved track, best version
 
 **Duplicate**:
-A Track whose Preferred Version is the same as that of an earlier Track in the Playlist, even if the two Tracks themselves differ. Two versions are the same if they are the same YouTube Music entry, or have the same artists and the same full title.
+A **Track** whose **Preferred Version** is the same as that of an earlier Track in the Playlist other than an **Unavailable Track**, even if the two Tracks themselves differ. Two versions are the same if they are the same YouTube Music entry, or have the same artists and the same full title.
 _Avoid_: double, repeat
