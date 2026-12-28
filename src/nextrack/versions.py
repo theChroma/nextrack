@@ -46,7 +46,8 @@ def _from_album(source: SongSource, track: Track) -> Track | None:
 
 
 def _from_search(source: SongSource, track: Track) -> Track | None:
-    query = f"{' '.join(track.artists)} {track.title} Extended"
+    # With a label, the search often finds the video but not the Extended Mix.
+    query = f"{' '.join(track.artists)} {_without_labels(track.title)} Extended"
     try:
         entries = source.search(query, filter="songs")
     except KeyError:
@@ -94,7 +95,7 @@ _NEUTRAL = {"extended", "mix", "version", "edit", "remix", "original", "radio"}
 
 @dataclass(frozen=True)
 class _Title:
-    """The words of a title, without case, accents, punctuation and guests ("feat. ...")."""
+    """The words of a title, without case, accents, punctuation, labels and guests ("feat. ...")."""
 
     core: tuple[str, ...]
     addition: tuple[tuple[str, ...], ...]
@@ -106,7 +107,8 @@ class _Title:
         addition: list[tuple[str, ...]] = []
         depth = 0
         after_dash = False
-        for piece in re.split(r"([()\[\]]| - )", _without_guests(_normalized(title))):
+        relevant = _without_guests(_without_labels(_normalized(title)))
+        for piece in re.split(r"([()\[\]]| - )", relevant):
             if piece in ("(", "["):
                 depth += 1
             elif piece in (")", "]"):
@@ -152,6 +154,19 @@ def _normalized(text: str) -> str:
     """The text without case, and with the usual form of characters such as full-width brackets."""
     # Unicode would turn this one, often used as an apostrophe, into a space and an accent.
     return unicodedata.normalize("NFKC", text.casefold().replace("\N{ACUTE ACCENT}", "'"))
+
+
+# A bracket that says nothing but what kind of video it is, such as "(Official Video)".
+_LABEL = re.compile(
+    r"[(\[]"
+    r"(?:[^\w()\[\]]*\b(?:official|music|video|videoclip|audio|lyrics?|visuali[sz]er|hd|4k)\b)+"
+    r"[^\w()\[\]]*[)\]]",
+    re.IGNORECASE,
+)
+
+
+def _without_labels(title: str) -> str:
+    return _LABEL.sub(" ", title)
 
 
 def _without_guests(title: str) -> str:

@@ -91,6 +91,9 @@ def test_track_without_an_extended_mix_is_preferred_itself() -> None:
         ("Foo (Remix)", "Foo (Extended Remix)"),
         ("Extended Love", "Extended Love (Extended Mix)"),
         ("Radio", "Radio (Extended Mix)"),
+        ("Foo (Official Video)", "Foo (Extended Mix)"),
+        ("Foo [Official 4K Video]", "Foo (Extended Mix)"),
+        ("Foo (X Remix) [Official Audio]", "Foo (X Extended Remix)"),
     ],
 )
 def test_title_is_that_of_the_extended_mix(title: str, candidate: str) -> None:
@@ -116,6 +119,9 @@ def test_title_is_that_of_the_extended_mix(title: str, candidate: str) -> None:
         ("Foo", "Foo Extended Mix"),
         ("Foo (2015 Remaster)", "Foo (Extended Mix)"),
         ("Radio", "Original (Extended Mix)"),
+        ("Foo (Official Live Video)", "Foo (Extended Mix)"),
+        ("Foo (Official Video - Radio Edit)", "Foo (Extended Mix)"),
+        ("Foo - Official Video", "Foo (Extended Mix)"),
     ],
 )
 def test_title_is_not_that_of_the_extended_mix(title: str, candidate: str) -> None:
@@ -176,6 +182,23 @@ def test_similar_title_is_not_that_of_the_extended_mix(title: str, candidate: st
     preferred = preferred_version(FakeYouTubeMusic(song(candidate)), track(title))
 
     assert preferred.title == title
+
+
+def test_label_is_left_out_of_the_search() -> None:
+    # With the label, YouTube Music often finds the video but not the Extended Mix.
+    class Literal(FakeYouTubeMusic):
+        def search(self, query: str, filter: str) -> list[dict[str, Any]]:
+            return [] if "Official" in query else super().search(query, filter)
+
+    youtube_music = Literal(song("Foo (Extended Mix)"))
+
+    assert preferred_version(youtube_music, track("Foo (Official Video)")).video_id == "extended"
+
+
+def test_video_without_an_extended_mix_keeps_its_label() -> None:
+    video = track("Foo (Official Video)")
+
+    assert preferred_version(FakeYouTubeMusic(song("Bar")), video) == video
 
 
 @pytest.mark.parametrize(

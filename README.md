@@ -33,7 +33,7 @@ Tracks that YouTube Music does not assign to an album, such as most videos, have
 
 ### Extended Mixes
 
-nextrack looks for the Extended Mix of a Track in its album first, and then among the songs of YouTube Music. It only takes one by the same artists that is longer and whose title differs in nothing but words such as "Extended Mix" or "Radio Edit": for "Foo (X Remix)" that is "Foo (X Extended Remix)", but not "Foo (Extended Mix)". When in doubt you get the Track itself, as you do for videos uploaded by ordinary users. `--dry-run` shows the outcome:
+nextrack looks for the Extended Mix of a Track in its album first, and then among the songs of YouTube Music. It only takes one by the same artists that is longer and whose title differs in nothing but words such as "Extended Mix" or "Radio Edit": for "Foo (X Remix)" that is "Foo (X Extended Remix)", but not "Foo (Extended Mix)". Labels such as "(Official Video)" do not matter. When in doubt you get the Track itself, as you do for videos uploaded by ordinary users. `--dry-run` shows the outcome:
 
 ```
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
