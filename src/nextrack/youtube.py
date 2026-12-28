@@ -62,7 +62,8 @@ class YouTube:
             cover = None
             if settings.embed_thumbnail:
                 cover = _artwork(ytdl, track, directory) or _thumbnail(info)
-        if track.year is None:
+        # Without an album it would be the year in which the video premiered.
+        if track.album and track.year is None:
             track = replace(track, year=info.get("release_year"))
         return finish_audio(
             Path(info["requested_downloads"][0]["filepath"]), track, settings, cover

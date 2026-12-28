@@ -104,6 +104,14 @@ def test_audio_is_downloaded_with_tags_and_cover(
     assert (cover["width"] == cover["height"]) is square_cover
 
 
+def test_year_of_a_premiere_is_not_taken_for_that_of_the_music(tmp_path: Path) -> None:
+    premiered = Track("gdZLi9oWNZg", "Dynamite", ("BTS",))
+
+    file = save_audio(YouTube(), premiered, AudioSettings(), tmp_path / "audio.m4a").file
+
+    assert "date" not in probe(file)["format"]["tags"]
+
+
 SHORT_VIDEO = Track("jNQXAC9IVRw", "Me at the zoo", ("jawed",))
 
 
