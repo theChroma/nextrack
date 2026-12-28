@@ -41,6 +41,10 @@ class DownloadFailed(Exception):
     """The audio could not be downloaded. The message says why."""
 
 
+class ConversionFailed(Exception):
+    """The downloaded audio could not be turned into the file. The message says why."""
+
+
 class AudioSource(Protocol):
     def best_format(self, video_id: str) -> str:
         """The format in which the best audio of the video can be saved without re-encoding.
@@ -51,7 +55,7 @@ class AudioSource(Protocol):
     def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
         """Put the finished audio of the Track's video into the directory.
 
-        Raises DownloadFailed.
+        Raises DownloadFailed or ConversionFailed.
         """
 
 

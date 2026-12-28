@@ -12,7 +12,14 @@ from typing import Protocol
 
 from ytmusicapi import YTMusic
 
-from nextrack.audio import EXTENSIONS, AudioSettings, AudioSource, DownloadFailed, save_audio
+from nextrack.audio import (
+    EXTENSIONS,
+    AudioSettings,
+    AudioSource,
+    ConversionFailed,
+    DownloadFailed,
+    save_audio,
+)
 from nextrack.filenames import InvalidTemplate, check_template, file_name
 from nextrack.playlist import (
     AlbumSource,
@@ -175,6 +182,8 @@ def _download(
             if settings.embed_metadata and not year_in_name:
                 track = _dated(youtube_music, track)
             audio = save_audio(youtube, track, settings, target)
+        except ConversionFailed as error:
+            return _fail(str(error))
         except DownloadFailed as error:
             if not track.greyed_out:
                 return _fail(f"Download failed: {error}")

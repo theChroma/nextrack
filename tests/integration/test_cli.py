@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from nextrack.audio import EXTENSIONS, Audio, AudioSettings, DownloadFailed
+from nextrack.audio import EXTENSIONS, Audio, AudioSettings, ConversionFailed, DownloadFailed
 from nextrack.cli import main
 from nextrack.playlist import Track, Video
 
@@ -254,6 +254,23 @@ def test_unavailable_track_does_not_stop_a_run_with_the_best_format(
     output = capsys.readouterr().out
     assert "[4/4] Not available: Kevin McKay, Giovi - No Scrubs" in output
     assert "3 downloaded, 0 already there, 1 not available" in output
+
+
+def test_track_whose_audio_cannot_be_converted_is_not_called_unavailable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Unconvertible(FakeYouTube):
+        def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
+            if track.greyed_out:
+                raise ConversionFailed("Cannot turn the audio into m4a: Invalid data")
+            return super().fetch(track, settings, directory)
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=Unconvertible())
+
+    output, errors = capsys.readouterr()
+    assert exit_code == 1
+    assert "Not available" not in output
+    assert "Cannot turn the audio into m4a: Invalid data" in errors
 
 
 @pytest.mark.parametrize("quality", ["0", "5", "10", "320K", "192k", "128"])

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from nextrack.audio import AudioSettings, DownloadFailed
+from nextrack.audio import AudioSettings, ConversionFailed
 from nextrack.conversion import finish_audio
 from nextrack.playlist import Track
 
@@ -189,9 +189,9 @@ def test_wav_cannot_carry_a_cover_but_is_saved_all_the_same(aac: Path, cover: Pa
     assert tags(file)["title"] == "Somebody"
 
 
-def test_unreadable_audio_is_a_failed_download(tmp_path: Path) -> None:
+def test_unreadable_audio_is_a_failed_conversion(tmp_path: Path) -> None:
     raw = tmp_path / "raw.webm"
     raw.write_text("not audio")
 
-    with pytest.raises(DownloadFailed):
+    with pytest.raises(ConversionFailed):
         finish_audio(raw, TRACK, AudioSettings("mp3"))

@@ -7,7 +7,7 @@ from yt_dlp import YoutubeDL
 from yt_dlp.postprocessor import EmbedThumbnailPP, FFmpegExtractAudioPP, FFmpegMetadataPP
 from yt_dlp.utils import PostProcessingError
 
-from nextrack.audio import Audio, AudioSettings, DownloadFailed
+from nextrack.audio import Audio, AudioSettings, ConversionFailed
 from nextrack.loggers import WarningsOnly
 from nextrack.playlist import Track
 
@@ -26,13 +26,13 @@ def finish_audio(
     """Convert the file, and add tags and the cover as far as the format allows.
 
     Works in the directory of the raw file. Neither that file nor the cover survives.
-    Raises DownloadFailed.
+    Raises ConversionFailed.
     """
     try:
         return _finish(raw, track, settings, cover)
     except PostProcessingError as error:
         reason = str(error).removeprefix("WARNING: ")
-        raise DownloadFailed(f"Cannot turn the audio into {settings.format}: {reason}") from error
+        raise ConversionFailed(f"Cannot turn the audio into {settings.format}: {reason}") from error
 
 
 def _finish(raw: Path, track: Track, settings: AudioSettings, cover: Path | None) -> Audio:
