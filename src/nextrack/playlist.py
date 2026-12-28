@@ -26,6 +26,10 @@ class PlaylistUnreadable(Exception):
     """YouTube Music did not hand out the Playlist. The message says why."""
 
 
+class PlaylistNotReturned(PlaylistUnreadable):
+    """YouTube Music answered without the Playlist: it does not exist, or is not for this user."""
+
+
 class AlbumUnreadable(Exception):
     """YouTube Music did not hand out the album. The message says why."""
 
@@ -173,14 +177,10 @@ class Playlist:
 def read_playlist(source: PlaylistSource, listing: VideoListing, playlist_id: str) -> Playlist:
     try:
         playlist = source.get_playlist(playlist_id, limit=None)
-    except KeyError:
-        # ytmusicapi has no error of its own for this: the response just lacks the contents.
-        raise PlaylistUnreadable(
-            "YouTube Music did not return this Playlist. "
-            "Check the link, and that the Playlist is public or unlisted."
-        ) from None
     except (YTMusicError, RequestException) as error:
         raise PlaylistUnreadable(f"Could not read the Playlist: {error}") from error
+    except UNEXPECTED_ANSWER as error:
+        raise PlaylistNotReturned("YouTube Music did not return this Playlist.") from error
     tracks = tuple(map(track_from_entry, playlist["tracks"]))
     if any(track.greyed_out or track.artists == _NO_NAME for track in tracks):
         tracks = _completed(tracks, listing.list_videos(playlist_id))

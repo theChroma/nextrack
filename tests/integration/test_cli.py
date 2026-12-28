@@ -910,6 +910,7 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         "--no-embed-thumbnail",
         "--no-extended-search",
         "--on-conflict",
+        "--auth",
         "--refresh",
         "--dry-run",
     ):

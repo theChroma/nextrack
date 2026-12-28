@@ -12,6 +12,7 @@ from functools import cache
 from pathlib import Path
 from typing import Protocol
 
+from requests import RequestException
 from ytmusicapi import YTMusic
 
 from nextrack.audio import (
@@ -23,6 +24,7 @@ from nextrack.audio import (
     save_audio,
 )
 from nextrack.filenames import InvalidTemplate, check_template, contains_year
+from nextrack.login import InvalidLogin, Login, read_login
 from nextrack.memory import RememberedSearches, cache_directory
 from nextrack.planning import (
     AlreadyThere,
@@ -41,6 +43,7 @@ from nextrack.planning import (
 from nextrack.playlist import (
     AlbumSource,
     InvalidPlaylistUrl,
+    PlaylistNotReturned,
     PlaylistSource,
     PlaylistUnreadable,
     VideoListing,
@@ -72,6 +75,7 @@ class _Arguments(argparse.Namespace):
     embed_thumbnail: bool
     extended_search: bool
     on_conflict: OnConflict
+    auth: Path | None
     refresh: bool
     dry_run: bool
 
@@ -106,12 +110,26 @@ def main(
     on_conflict = args.on_conflict
     if on_conflict == "ask" and not someone_can_answer():
         on_conflict = "skip"
-    youtube_music = _ReadingAlbumsOnce(youtube_music or YTMusic())
-    youtube = youtube or YouTube()
+    try:
+        login = read_login(args.auth) if args.auth else None
+    except InvalidLogin:
+        return _fail(
+            f"{args.auth} is not a browser.json with a login. "
+            "Make a new one with ytmusicapi while you are logged in to YouTube Music."
+        )
+    except OSError as error:
+        return _fail(f"Cannot read {args.auth}: {os_reason(error)}")
+    if login and not login.is_enough_for_downloads:
+        print_error(
+            f"Warning: Downloads may not use the login, because {args.auth} lacks the cookie "
+            "LOGIN_INFO. Making a new browser.json might help."
+        )
+    youtube = youtube or YouTube(login)
     memory = RememberedSearches(cache_directory() / "searches.db", refresh=args.refresh)
     failures = _Failures()
     exit_code = 0
     try:
+        youtube_music = _ReadingAlbumsOnce(youtube_music or _open_youtube_music(login))
         playlist = read_playlist(youtube_music, youtube, playlist_id)
         print(f"{playlist.title}: {_counted(len(playlist.tracks), 'Track', 'Tracks')}")
         settings = PlanSettings(
@@ -127,6 +145,18 @@ def main(
         else:
             args.output.mkdir(parents=True, exist_ok=True)
             exit_code = _download(plans, args, on_conflict, youtube_music, youtube, failures)
+    except PlaylistNotReturned as error:
+        if login:
+            advice = (
+                f"Check the link, and that the account of {args.auth} can see the Playlist. "
+                "The login may also have expired; then make a new browser.json."
+            )
+        else:
+            advice = (
+                "Check the link, and that the Playlist is public or unlisted. "
+                "A private one needs a login, see --auth."
+            )
+        return _fail(f"{error} {advice}")
     except PlaylistUnreadable as error:
         return _fail(str(error))
     except OSError as error:
@@ -141,13 +171,22 @@ def main(
     return exit_code
 
 
+def _open_youtube_music(login: Login | None) -> YTMusic:
+    """Raises PlaylistUnreadable."""
+    try:
+        return YTMusic(dict(login.headers) if login else None)
+    except RequestException as error:
+        # With a login it may already need the network here.
+        raise PlaylistUnreadable(f"Could not read the Playlist: {error}") from error
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nextrack",
         description="Download the audio of every Track in a YouTube Music Playlist: "
         "of its Extended Mix if there is one, otherwise of the Track itself. "
         "Duplicates are only downloaded once. "
-        "The Playlist has to be public or unlisted, and is never changed.",
+        "The Playlist is never changed. If it is private, --auth is needed.",
     )
     parser.add_argument("playlist_url", metavar="playlist-url", help="link to the Playlist")
     parser.add_argument(
@@ -203,6 +242,13 @@ def _parser() -> argparse.ArgumentParser:
         default="ask",
         help="what to do with files that already exist; ask does so before the first download, "
         "and skips them if there is no terminal (default: ask)",
+    )
+    parser.add_argument(
+        "--auth",
+        metavar="FILE",
+        type=Path,
+        help="browser.json of ytmusicapi with the login to use, for example for a private "
+        "Playlist. Keep the file as safe as a password (default: no login)",
     )
     parser.add_argument(
         "--refresh",

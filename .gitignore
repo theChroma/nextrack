@@ -3,3 +3,5 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 dist/
+# The login for --auth, as sensitive as a password.
+browser.json

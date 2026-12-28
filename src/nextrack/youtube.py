@@ -1,7 +1,10 @@
 """YouTube, accessed through yt-dlp."""
 
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
+from http.cookiejar import Cookie
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +16,7 @@ from yt_dlp.utils import DownloadError, ExtractorError, bug_reports_message
 from nextrack.audio import Audio, AudioSettings, DownloadFailed, VideoUnplayable
 from nextrack.conversion import finish_audio
 from nextrack.loggers import Silence, WarningsOnly
+from nextrack.login import Login
 from nextrack.playlist import PlaylistUnreadable, Track, Video
 
 _BEST = "bestaudio/best"
@@ -27,12 +31,16 @@ _COPYABLE = {
 
 
 class YouTube:
-    """An AudioSource and VideoListing that uses yt-dlp."""
+    """An AudioSource and VideoListing that uses yt-dlp, with the login if there is one."""
+
+    def __init__(self, login: Login | None = None) -> None:
+        self._login = login
+        self._logger = WarningsOnly()
 
     def list_videos(self, playlist_id: str) -> list[Video]:
         options = {"extract_flat": True, "logger": Silence(), "color": "never"}
         try:
-            with YoutubeDL(options) as ytdl:
+            with self._open(options) as ytdl:
                 info = ytdl.extract_info(
                     f"https://www.youtube.com/playlist?list={playlist_id}", download=False
                 )
@@ -43,7 +51,7 @@ class YouTube:
 
     def best_format(self, video_id: str) -> str:
         # Silent because fetch() gives the same warnings again.
-        with YoutubeDL(_options(format=_BEST, logger=Silence())) as ytdl:
+        with self._open(_options(format=_BEST, logger=Silence())) as ytdl:
             codec = _extract(ytdl, video_id, download=False).get("acodec") or ""
         return codec if codec in ("opus", "vorbis") else "m4a"
 
@@ -56,8 +64,9 @@ class YouTube:
             outtmpl="%(id)s.%(ext)s",
             writethumbnail=settings.embed_thumbnail and not track.cover_url,
             progress_hooks=[_show_progress] if sys.stdout.isatty() else [],
+            logger=self._logger,
         )
-        with YoutubeDL(options) as ytdl:
+        with self._open(options) as ytdl:
             info = _extract(ytdl, track.video_id, download=True)
             cover = None
             if settings.embed_thumbnail:
@@ -69,6 +78,36 @@ class YouTube:
             Path(info["requested_downloads"][0]["filepath"]), track, settings, cover
         )
 
+    @contextmanager
+    def _open(self, options: dict[str, Any]) -> Iterator[YoutubeDL]:
+        with YoutubeDL(options) as ytdl:
+            if self._login:
+                for name, value in self._login.cookies.items():
+                    ytdl.cookiejar.set_cookie(_youtube_cookie(name, value))
+            yield ytdl
+
+
+def _youtube_cookie(name: str, value: str) -> Cookie:
+    """A cookie that is only sent to YouTube, and only encrypted."""
+    return Cookie(
+        version=0,
+        name=name,
+        value=value,
+        port=None,
+        port_specified=False,
+        domain=".youtube.com",
+        domain_specified=True,
+        domain_initial_dot=True,
+        path="/",
+        path_specified=True,
+        secure=True,
+        expires=None,
+        discard=True,
+        comment=None,
+        comment_url=None,
+        rest={},
+    )
+
 
 def _options(**options: Any) -> dict[str, Any]:
     return {
@@ -77,7 +116,6 @@ def _options(**options: Any) -> dict[str, Any]:
         # The defaults of the yt-dlp command. As a library it would not retry at all.
         "retries": 10,
         "fragment_retries": 10,
-        "logger": WarningsOnly(),
         "color": "never",
         **options,
     }

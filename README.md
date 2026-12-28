@@ -1,6 +1,6 @@
 # nextrack
 
-Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio files with tags and a cover, without a login. Where there is an Extended Mix of a Track, you get that instead, and Duplicates are only downloaded once. The Playlist itself is never changed.
+Downloads the Tracks of a YouTube Music Playlist as audio files with tags and a cover. Only a private Playlist needs a login. Where there is an Extended Mix of a Track, you get that instead, and Duplicates are only downloaded once. The Playlist itself is never changed.
 
 ## Install
 
@@ -28,6 +28,7 @@ Put the URL in quotes if it contains an `&`.
 | `--no-embed-thumbnail` | cover on | Leave out the cover |
 | `--no-extended-search` | search on | Do not search for Extended Mixes; download each Track as it is |
 | `--on-conflict` | `ask` | What to do with files that already exist: `ask`, `skip` or `replace`, see below |
+| `--auth` | no login | `browser.json` with the login to use, for example for a private Playlist, see below |
 | `--refresh` | off | Search for all Extended Mixes again instead of using remembered search results, see below |
 | `--dry-run` | off | Show which version of each Track would be downloaded, which Tracks are Duplicates, which files already exist and which Tracks would get the same file name, but download nothing and ask nothing |
 
@@ -72,6 +73,22 @@ nextrack looks at every Track before the first download. If some of the files al
 Only a file with the same name and the same extension counts as existing, and nextrack never deletes any other. A file is replaced once the new one is complete, so it stays if the download fails.
 
 If different Tracks would get the same file name, only the first one is downloaded, whatever `--on-conflict` says; upper and lower case do not matter. The others count as failed. To get all of them, add a field that tells them apart, such as `%(id)s`, to `--filename-template`.
+
+### Private Playlists
+
+A private Playlist can only be read with a login. nextrack takes it from a `browser.json`, the file in which [ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/setup/browser.html) keeps what your browser sends to YouTube Music:
+
+1. Open a private window, and log in to [YouTube Music](https://music.youtube.com) with the account that can see the Playlist.
+2. Run `uvx ytmusicapi browser`, which asks for the request headers. ytmusicapi's guide linked above shows where to copy them.
+3. Close the private window without logging out. If you keep using the same session, YouTube soon replaces its cookies, and the file no longer works.
+
+```
+nextrack <playlist-url> --auth browser.json
+```
+
+Both the Playlist and the audio are then fetched with this login. Even so, nextrack never changes the Playlist.
+
+**Keep the file as safe as a password:** whoever has it can use your account. nextrack sends the cookies to YouTube only, over encrypted connections, and does not store them anywhere else. They expire at some point; then make a new file.
 
 ### Failures
 
