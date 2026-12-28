@@ -32,6 +32,8 @@ nextrack <playlist-url> [options]
 
 Put the URL in quotes if it contains an `&`.
 
+nextrack first shows what it is going to do with each Track, and downloads once you confirm. `--yes` downloads without asking, which is necessary where there is no terminal, for example in a script.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `-o`, `--output` | current directory | Target directory |
@@ -43,13 +45,14 @@ Put the URL in quotes if it contains an `&`.
 | `--no-extended-search` | search on | Do not search for Extended Mixes; download each Track as it is |
 | `--on-conflict` | `ask` | What to do with files that already exist: `ask`, `skip` or `replace`, see below |
 | `--refresh` | off | Search for all Extended Mixes again instead of using remembered search results, see below |
-| `--dry-run` | off | Show which version of each Track would be downloaded, which Tracks are Duplicates, which files already exist and which Tracks would get the same file name, but download nothing and ask nothing |
+| `-y`, `--yes` | off | Download without asking for confirmation. What happens to files that already exist is up to `--on-conflict` |
+| `--dry-run` | off | Only show what is otherwise shown before the first download: which version of each Track would be downloaded, which Tracks are Duplicates, which files already exist and which Tracks would get the same file name. Download nothing and ask nothing |
 
 Tracks that YouTube Music does not assign to an album, such as most videos, have no album and year. `wav` files cannot carry a cover.
 
 ### Extended Mixes
 
-nextrack looks for the Extended Mix of a Track in its album first, and then among the songs of YouTube Music. It only takes one by the same artists that is longer and whose title differs in nothing but words such as "Extended Mix" or "Radio Edit": for "Foo (X Remix)" that is "Foo (X Extended Remix)", but not "Foo (Extended Mix)". Labels such as "(Official Video)" do not matter. When in doubt you get the Track itself, as you do for videos uploaded by ordinary users. `--dry-run` shows the outcome:
+nextrack looks for the Extended Mix of a Track in its album first, and then among the songs of YouTube Music. It only takes one by the same artists that is longer and whose title differs in nothing but words such as "Extended Mix" or "Radio Edit": for "Foo (X Remix)" that is "Foo (X Extended Remix)", but not "Foo (Extended Mix)". Labels such as "(Official Video)" do not matter. When in doubt you get the Track itself, as you do for videos uploaded by ordinary users. The outcome is shown before the first download, and with `--dry-run` nothing else happens:
 
 ```
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
@@ -60,7 +63,7 @@ nextrack remembers for 7 days what its searches found, so a download after a dry
 
 ### Duplicates
 
-If several Tracks lead to the same version, only the first one is downloaded, for example if the Playlist contains both a Track and its Extended Mix. Two versions are the same if they are the same entry of YouTube Music, or have the same artists and the same full title; upper and lower case do not matter. `--dry-run` shows which Tracks these are:
+If several Tracks lead to the same version, only the first one is downloaded, for example if the Playlist contains both a Track and its Extended Mix. Two versions are the same if they are the same entry of YouTube Music, or have the same artists and the same full title; upper and lower case do not matter. The same overview shows which Tracks these are:
 
 ```
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
@@ -81,7 +84,7 @@ These fields are known: `id`, `title`, `artist` (all of them, separated by comma
 
 ### Existing files
 
-nextrack looks at every Track before the first download. If some of the files already exist, which is a conflict, it asks you about each of them: skip it, replace it, or do the same with all that remain. After that you can leave it alone. `--on-conflict skip` and `--on-conflict replace` decide without asking. Without a terminal, for example in a script, `ask` skips the files.
+nextrack looks at every Track before the first download. If some of the files already exist, which is a conflict, it asks you about each of them: skip it, replace it, or do the same with all that remain. Once you have confirmed the download after that, you can leave it alone. `--on-conflict skip` and `--on-conflict replace` decide without asking. Without a terminal, `ask` skips the files.
 
 Only a file with the same name and the same extension counts as existing, and nextrack never deletes any other. A file is replaced once the new one is complete, so it stays if the download fails.
 
