@@ -7,7 +7,7 @@ import re
 import shlex
 import shutil
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Protocol
@@ -73,6 +73,7 @@ class _Arguments(argparse.Namespace):
     extended_search: bool
     on_conflict: OnConflict
     refresh: bool
+    yes: bool
     dry_run: bool
 
 
@@ -103,6 +104,12 @@ def main(
                 "and make sure it is on your PATH."
             )
 
+    if not (args.yes or args.dry_run or someone_can_answer()):
+        return _fail(
+            "There is no terminal to confirm the downloads in. "
+            "Use --yes to download without confirmation."
+        )
+
     on_conflict = args.on_conflict
     if on_conflict == "ask" and not someone_can_answer():
         on_conflict = "skip"
@@ -121,11 +128,14 @@ def main(
             args.extended_search,
             on_conflict,
         )
-        plans = plan_downloads(playlist, settings, youtube_music, youtube, memory)
-        if args.dry_run:
-            _show_plans(plans, failures)
-        else:
+        if not args.dry_run:
             args.output.mkdir(parents=True, exist_ok=True)
+        plans = _show_plans(
+            plan_downloads(playlist, settings, youtube_music, youtube, memory),
+            failures,
+            dry_run=args.dry_run,
+        )
+        if not args.dry_run:
             exit_code = _download(plans, args, on_conflict, youtube_music, youtube, failures)
     except PlaylistUnreadable as error:
         return _fail(str(error))
@@ -226,11 +236,18 @@ def _parser() -> argparse.ArgumentParser:
         "last 7 days",
     )
     parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="download without asking for confirmation. What happens to files that already exist "
+        "is up to --on-conflict",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="show which version of each Track would be downloaded, which Tracks are Duplicates, "
-        "which files already exist and which Tracks would get the same file name, but download "
-        "nothing and ask nothing",
+        help="only show what is otherwise shown before the first download: which version of each "
+        "Track would be downloaded, which Tracks are Duplicates, which files already exist and "
+        "which Tracks would get the same file name. Download nothing and ask nothing",
     )
     return parser
 
@@ -259,9 +276,12 @@ class _ReadingAlbumsOnce:
         self.get_album = cache(source.get_album)
 
 
-def _show_plans(plans: Iterable[Plan], failures: "_Failures") -> None:
+def _show_plans(plans: Iterable[Plan], failures: "_Failures", *, dry_run: bool) -> list[Plan]:
+    """Shows each plan as soon as it is made, and returns all of them."""
+    shown_plans: list[Plan] = []
     extended = duplicates = existing = 0
     for plan in plans:
+        shown_plans.append(plan)
         match plan:
             case Failed() | Unavailable():
                 _report(plan, failures)
@@ -277,11 +297,13 @@ def _show_plans(plans: Iterable[Plan], failures: "_Failures") -> None:
                     shown += f" (already exists: {plan.name})"
                     existing += 1
                 print(f"{plan.position} {shown}", flush=True)
-    print(
-        f"Dry run: {_counted(extended, 'Extended Mix', 'Extended Mixes')}, "
+    found = (
+        f"{_counted(extended, 'Extended Mix', 'Extended Mixes')}, "
         f"{_counted(duplicates, 'Duplicate', 'Duplicates')} and "
-        f"{_counted(existing, 'existing file', 'existing files')} found, nothing downloaded"
+        f"{_counted(existing, 'existing file', 'existing files')} found"
     )
+    print(f"Dry run: {found}, nothing downloaded" if dry_run else found, flush=True)
+    return shown_plans
 
 
 def _report(plan: Failed | Unavailable, failures: "_Failures") -> None:
@@ -292,7 +314,7 @@ def _report(plan: Failed | Unavailable, failures: "_Failures") -> None:
 
 
 def _download(
-    plans: Iterable[Plan],
+    plans: Sequence[Plan],
     args: _Arguments,
     on_conflict: OnConflict,
     youtube_music: AlbumSource,
@@ -300,21 +322,11 @@ def _download(
     failures: "_Failures",
 ) -> int:
     """Returns the exit code if there are no failures."""
-    downloaded = skipped = unavailable = duplicates = 0
-    downloads: list[Download] = []
-    for plan in plans:
-        match plan:
-            case Download():
-                downloads.append(plan)
-            case AlreadyThere():
-                _say_skipped(plan)
-                skipped += 1
-            case Duplicate():
-                print(f"{plan.position} Duplicate of {plan.first}, skipped: {plan.track.label}")
-                duplicates += 1
-            case Failed() | Unavailable():
-                _report(plan, failures)
-                unavailable += isinstance(plan, Unavailable)
+    downloaded = 0
+    downloads = [plan for plan in plans if isinstance(plan, Download)]
+    skipped = sum(isinstance(plan, AlreadyThere) for plan in plans)
+    duplicates = sum(isinstance(plan, Duplicate) for plan in plans)
+    unavailable = sum(isinstance(plan, Unavailable) for plan in plans)
 
     if skipped and on_conflict != args.on_conflict:
         print(
@@ -323,9 +335,12 @@ def _download(
         )
     if on_conflict == "ask":
         for plan in _ask_what_to_skip([plan for plan in downloads if plan.is_conflict]):
-            _say_skipped(plan)
+            print(f"{plan.position} Already exists, skipped: {plan.name}")
             downloads.remove(plan)
             skipped += 1
+    if downloads and not args.yes and not _confirmed(len(downloads)):
+        print("Nothing downloaded.")
+        return 0
 
     mention_quality = args.audio_quality is not None
     for plan in downloads:
@@ -361,7 +376,14 @@ def _download(
     return 1 if unavailable else 0
 
 
-_ANSWERS = {
+def _confirmed(downloads: int) -> bool:
+    question = f"Download {_counted(downloads, 'Track', 'Tracks')}? [Y/n] "
+    return _answer(question, _CONFIRMATIONS, if_input_ends="no") == "yes"
+
+
+_CONFIRMATIONS = {"": "yes", "y": "yes", "yes": "yes", "n": "no", "no": "no"}
+
+_CONFLICT_CHOICES = {
     "": "skip",
     "s": "skip",
     "skip": "skip",
@@ -385,7 +407,8 @@ def _ask_what_to_skip(conflicts: Sequence[Download]) -> list[Download]:
     print("  ra  replace this and all remaining")
     to_skip: list[Download] = []
     for index, plan in enumerate(conflicts):
-        match _answer(f"{plan.position} Already exists: {plan.name} [S/r/sa/ra] "):
+        question = f"{plan.position} Already exists: {plan.name} [S/r/sa/ra] "
+        match _answer(question, _CONFLICT_CHOICES, if_input_ends="skip all"):
             case "skip":
                 to_skip.append(plan)
             case "skip all":
@@ -395,23 +418,19 @@ def _ask_what_to_skip(conflicts: Sequence[Download]) -> list[Download]:
     return to_skip
 
 
-def _answer(question: str) -> str:
-    """One of the values of _ANSWERS."""
+def _answer(question: str, answers: Mapping[str, str], *, if_input_ends: str) -> str:
+    """One of the values of answers, whose keys are what the user may type."""
     while True:
         try:
             reply = input(question)
         except EOFError:
-            print("\nNo answer, so the remaining files are skipped.")
-            return "skip all"
+            print(f"\nNo answer, taken as: {if_input_ends}")
+            return if_input_ends
         except KeyboardInterrupt:
             print()
             raise
-        if answer := _ANSWERS.get(" ".join(reply.lower().split())):
+        if answer := answers.get(" ".join(reply.lower().split())):
             return answer
-
-
-def _say_skipped(plan: AlreadyThere | Download) -> None:
-    print(f"{plan.position} Already exists, skipped: {plan.name}")
 
 
 class _Failures:

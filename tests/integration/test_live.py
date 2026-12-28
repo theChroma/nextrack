@@ -28,7 +28,7 @@ class EmptyFiles(YouTube):
 
 
 def test_real_playlist_is_read_without_a_login(tmp_path: Path) -> None:
-    main([PLAYLIST, "-o", str(tmp_path)], youtube=EmptyFiles())
+    main([PLAYLIST, "-o", str(tmp_path), "--yes"], youtube=EmptyFiles())
 
     assert {file.name for file in tmp_path.iterdir()} == {
         "David Novacek, George Cooper - Sientela (Radio Edit).m4a",
@@ -43,7 +43,7 @@ def test_uploads_that_only_youtube_plays_are_found(
     # Our own Playlist. YouTube Music greys out both of its videos.
     greyed_out = "https://www.youtube.com/playlist?list=PLVkiJsiRHgtc"
 
-    assert main([greyed_out, "-o", str(tmp_path)], youtube=EmptyFiles()) == 0
+    assert main([greyed_out, "-o", str(tmp_path), "--yes"], youtube=EmptyFiles()) == 0
     assert "2 downloaded" in capsys.readouterr().out
 
 
@@ -155,5 +155,5 @@ def test_unknown_playlist_gives_a_clear_message(
 ) -> None:
     unknown = "https://music.youtube.com/playlist?list=PLdoesnotexist0000000000000000000"
 
-    assert main([unknown, "-o", str(tmp_path)]) == 1
+    assert main([unknown, "-o", str(tmp_path), "--yes"]) == 1
     assert "public or unlisted" in capsys.readouterr().err

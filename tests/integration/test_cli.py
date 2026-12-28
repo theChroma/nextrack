@@ -138,9 +138,11 @@ def nextrack(
     *args: str,
     youtube: FakeYouTube | None = None,
     youtube_music: FakeYouTubeMusic | None = None,
+    confirmed: bool = True,
 ) -> int:
+    """Runs with --yes unless it is a dry run or confirmed is False."""
     return main(
-        args,
+        [*args, "--yes"] if confirmed and "--dry-run" not in args else args,
         youtube_music=youtube_music or FakeYouTubeMusic(),
         youtube=youtube or FakeYouTube(),
     )
@@ -312,8 +314,8 @@ def test_only_the_first_of_several_duplicates_is_downloaded(
     assert exit_code == 0
     assert files_in(tmp_path) == {"first.m4a": "audio of first", "other.m4a": "audio of other"}
     output = capsys.readouterr().out
-    assert "[3/4] Duplicate of [1/4], skipped: A - Foo\n" in output
-    assert "[4/4] Duplicate of [1/4], skipped: A - Foo\n" in output
+    assert "[3/4] Duplicate of [1/4]: A - Foo\n" in output
+    assert "[4/4] Duplicate of [1/4]: A - Foo\n" in output
     assert "Done: 2 downloaded, 0 already there, 0 not available, 2 Duplicates" in output
 
 
@@ -330,7 +332,7 @@ def test_track_and_its_extended_mix_are_duplicates(
     nextrack(URL, "-o", str(tmp_path), *BY_ID, youtube_music=youtube_music)
 
     assert files_in(tmp_path) == {"oA4WPyknEwA.m4a": "audio of oA4WPyknEwA"}
-    assert "[2/2] Duplicate of [1/2], skipped: Kevin McKay - No Scrubs - Extended\n" in capsys.readouterr().out
+    assert "[2/2] Duplicate of [1/2]: Kevin McKay - No Scrubs - Extended\n" in capsys.readouterr().out
 
 
 def test_duplicate_of_a_duplicate_is_one_as_well(
@@ -346,7 +348,7 @@ def test_duplicate_of_a_duplicate_is_one_as_well(
     nextrack(URL, "-o", str(tmp_path), *BY_ID, youtube_music=youtube_music)
 
     assert files_in(tmp_path) == {"first.m4a": "audio of first"}
-    assert "[3/3] Duplicate of [1/3], skipped: A, B - Foo\n" in capsys.readouterr().out
+    assert "[3/3] Duplicate of [1/3]: A, B - Foo\n" in capsys.readouterr().out
 
 
 def test_later_track_steps_in_for_an_unavailable_one(
@@ -374,7 +376,7 @@ def test_later_track_steps_in_for_an_unavailable_one(
     output = capsys.readouterr().out
     assert "[1/5] Not available: A - Foo" in output
     assert "[2/5] Not available: Kevin McKay - No Scrubs" in output
-    assert "[5/5] Duplicate of [3/5], skipped: A - Foo\n" in output
+    assert "[5/5] Duplicate of [3/5]: A - Foo\n" in output
     assert exit_code == 1
 
 
@@ -397,7 +399,7 @@ def test_duplicate_of_a_failed_track_is_not_tried_as_well(
     output, errors = capsys.readouterr()
     assert exit_code == 1
     assert files_in(tmp_path) == {}
-    assert "[2/2] Duplicate of [1/2], skipped: A - Foo\n" in output
+    assert "[2/2] Duplicate of [1/2]: A - Foo\n" in output
     assert "1 Track failed:" in errors
 
 
@@ -412,7 +414,7 @@ def test_track_whose_file_already_exists_may_have_duplicates(
     nextrack(URL, "-o", str(tmp_path), *BY_ID, youtube_music=youtube_music)
 
     assert files_in(tmp_path) == {"first.m4a": "mine"}
-    assert "[2/2] Duplicate of [1/2], skipped: A - Foo\n" in capsys.readouterr().out
+    assert "[2/2] Duplicate of [1/2]: A - Foo\n" in capsys.readouterr().out
 
 
 def test_dry_run_shows_the_duplicates(
@@ -513,7 +515,7 @@ def test_existing_file_is_kept_and_the_track_skipped(
     nextrack(URL, "-o", str(tmp_path))
 
     assert files_in(tmp_path)[MUSIC_VIDEO] == "mine"
-    assert f"[2/4] Already exists, skipped: {MUSIC_VIDEO}" in capsys.readouterr().out
+    assert f"Somebody (already exists: {MUSIC_VIDEO})\n" in capsys.readouterr().out
 
 
 def test_failed_download_is_reported_at_the_end_and_the_others_go_on(
@@ -575,7 +577,7 @@ def test_command_to_run_again_can_be_pasted_into_a_terminal(
     command = lines[lines.index("To try again, run:") + 1].strip()
     assert command == (
         f"nextrack {QUOTE}{url}{QUOTE} -o {QUOTE}my music{QUOTE} "
-        f"--filename-template {QUOTE}%(title)s{QUOTE} --format=mp3"
+        f"--filename-template {QUOTE}%(title)s{QUOTE} --format=mp3 --yes"
     )
 
 
@@ -583,11 +585,11 @@ def test_command_to_run_again_is_the_one_the_user_ran(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["/somewhere/nextrack", URL, "--format", "opus"])
+    monkeypatch.setattr(sys, "argv", ["/somewhere/nextrack", URL, "--format", "opus", "-y"])
 
     main(youtube_music=BrokenSearch(), youtube=FakeYouTube())
 
-    assert f"nextrack {QUOTE}{URL}{QUOTE} --format opus\n" in capsys.readouterr().err
+    assert f"nextrack {QUOTE}{URL}{QUOTE} --format opus -y\n" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -621,7 +623,7 @@ def test_command_to_run_again_finds_the_executable(
 
     nextrack(URL, youtube_music=BrokenSearch())
 
-    command = f"{program.format(directory=directory)} {QUOTE}{URL}{QUOTE}"
+    command = f"{program.format(directory=directory)} {QUOTE}{URL}{QUOTE} --yes"
     assert f"  {command}\n" in capsys.readouterr().err
 
 
@@ -755,7 +757,7 @@ def test_titles_the_terminal_cannot_show_do_not_stop_the_run(
     youtube_music = FakeYouTubeMusic()
     youtube_music.playlist["title"] = "日本"
 
-    main([URL, "-o", str(tmp_path)], youtube_music=youtube_music, youtube=FakeYouTube())
+    main([URL, "-o", str(tmp_path), "--yes"], youtube_music=youtube_music, youtube=FakeYouTube())
 
     assert SONG in files_in(tmp_path)
 
@@ -972,6 +974,7 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         "--no-extended-search",
         "--on-conflict",
         "--refresh",
+        "--yes",
         "--dry-run",
     ):
         assert option in help_text
@@ -1086,6 +1089,75 @@ def test_option_decides_about_all_existing_files_without_asking(
     assert exit_code == 0
     assert replaced_in(tmp_path) == replaced
     assert terminal.unused_answers == ["unused"]
+
+
+@pytest.mark.parametrize("answers", [["y"], ["YES"], [""], ["what", "y"]])
+def test_tracks_are_downloaded_once_the_user_confirms(
+    answers: list[str], tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.will_answer(*answers, "unused")
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), confirmed=False)
+
+    assert exit_code == 0
+    assert set(files_in(tmp_path)) == {SONG, MUSIC_VIDEO, USER_UPLOAD, GREYED_OUT}
+    assert terminal.unused_answers == ["unused"]
+    before, _ = capsys.readouterr().out.split("Downloading:", maxsplit=1)
+    overview, question = before.split("0 existing files found\n")
+    assert "[4/4] Kevin McKay, Giovi - No Scrubs\n" in overview
+    assert "Download 4 Tracks? [Y/n]" in question
+
+
+@pytest.mark.parametrize("answers", [["n"], ["No"], []])
+def test_nothing_is_downloaded_unless_the_user_confirms(
+    answers: list[str], tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.will_answer(*answers)
+    youtube = FakeYouTube()
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=youtube, confirmed=False)
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert youtube.fetched == []
+    assert files_in(tmp_path) == {}
+    assert output.endswith("Nothing downloaded.\n")
+
+
+def test_user_confirms_after_deciding_about_the_existing_files(
+    tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.will_answer("r", "sa", "n")
+
+    nextrack(URL, "-o", str(with_three_conflicts(tmp_path)), confirmed=False)
+
+    assert replaced_in(tmp_path) == []
+    assert "Download 2 Tracks? [Y/n]" in capsys.readouterr().out
+    assert terminal.unused_answers == []
+
+
+def test_user_is_not_asked_to_confirm_if_there_is_nothing_to_download(
+    tmp_path: Path, terminal: Terminal
+) -> None:
+    nextrack(URL, "-o", str(tmp_path))
+    terminal.will_answer("sa", "unused")
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), confirmed=False)
+
+    assert exit_code == 0
+    assert terminal.unused_answers == ["unused"]
+
+
+def test_without_a_terminal_nothing_starts_unless_it_is_confirmed_by_the_option(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = nextrack(URL, "-o", str(tmp_path / "new"), confirmed=False)
+
+    output, errors = capsys.readouterr()
+    assert exit_code == 1
+    assert output == ""
+    assert "Use --yes" in errors
+    assert list(tmp_path.iterdir()) == []
 
 
 NO_TERMINAL = "Existing files are skipped, because there is no terminal to ask in"
@@ -1258,7 +1330,7 @@ def test_file_of_a_track_that_became_unavailable_is_still_skipped(
 
     assert exit_code == 0
     assert files_in(tmp_path)[GREYED_OUT] == "mine"
-    assert "[4/4] Already exists, skipped" in capsys.readouterr().out
+    assert f"(already exists: {GREYED_OUT})\n" in capsys.readouterr().out
     assert terminal.unused_answers == ["unused"]
 
 
@@ -1328,6 +1400,45 @@ def test_dry_run_shows_existing_files_and_asks_nothing(
     assert "1 Extended Mix, 0 Duplicates and 2 existing files found, nothing downloaded" in output
     assert set(files_in(tmp_path).values()) == {"mine"}
     assert terminal.unused_answers == ["unused"]
+
+
+@pytest.mark.parametrize("choice", ["ask", "skip", "replace"])
+def test_download_starts_with_the_output_of_the_dry_run(
+    choice: str, tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "Bar.m4a").write_text("mine")
+    options = (URL, "-o", str(tmp_path), *BY_TITLE, "--on-conflict", choice)
+    terminal.will_answer("s")
+
+    def run(*more_options: str) -> tuple[str, str]:
+        nextrack(
+            *options,
+            *more_options,
+            youtube_music=music_with(
+                playlist_entry("track", "No Scrubs", "Kevin McKay", "Giovi"),
+                playlist_entry("bar", "Bar", "A"),
+                playlist_entry("again", "Bar", "A"),
+                playlist_entry("same-name", "Bar", "B"),
+                playlist_entry(None, "Foo", "A"),
+                finds_extended_mix=True,
+            ),
+        )
+        output, errors = capsys.readouterr()
+        return output, errors.split("\n1 Track failed:")[0]
+
+    dry_output, dry_errors = run("--dry-run")
+    output, errors = run()
+
+    shown, rest = dry_output.split("Dry run: ")
+    assert "[1/5] Kevin McKay, Giovi - No Scrubs -> " in shown
+    assert "[2/5] A - Bar (already exists: Bar.m4a)\n" in shown
+    assert "[3/5] Duplicate of [2/5]: A - Bar\n" in shown
+    assert "[5/5] Not available: A - Foo" in shown
+    found = rest.removesuffix(", nothing downloaded\n")
+    assert output.startswith(f"{shown}{found}\n")
+    assert "Downloading:" in output.removeprefix(f"{shown}{found}\n")
+    assert "[4/5] Same file name as [2/5]" in dry_errors
+    assert errors.startswith(dry_errors)
 
 
 def test_dry_run_knows_the_extension_of_the_best_format(
