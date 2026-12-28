@@ -236,6 +236,29 @@ def test_song_by_other_artists_is_not_the_extended_mix(artists: list[str], found
     assert preferred.video_id == "track"
 
 
+def test_extended_remix_with_an_additional_artist_is_not_the_extended_mix() -> None:
+    remix = song("Foo (Extended Remix)", "A", "B")
+
+    assert preferred_version(FakeYouTubeMusic(remix), track("Foo", "A")).video_id == "track"
+
+
+@pytest.mark.parametrize(
+    ("title", "artists", "candidate", "found"),
+    [
+        ("Foo", ["A", "B"], "Foo (Extended Remix)", ["A"]),
+        ("Foo", ["A"], "Foo (Extended Mix)", ["A", "B"]),
+        ("Foo (Remix)", ["A"], "Foo (Extended Remix)", ["A", "B"]),
+        ("Foo (X Remix)", ["A"], "Foo (X Extended Remix)", ["A", "X"]),
+    ],
+)
+def test_additional_artist_only_matters_if_just_the_candidate_is_a_remix(
+    title: str, artists: list[str], candidate: str, found: list[str]
+) -> None:
+    youtube_music = FakeYouTubeMusic(song(candidate, *found))
+
+    assert preferred_version(youtube_music, track(title, *artists)).video_id == "extended"
+
+
 def test_song_without_known_artists_is_not_the_extended_mix() -> None:
     # The search returns such songs now and then.
     extended_mix = song("Foo (Extended Mix)")

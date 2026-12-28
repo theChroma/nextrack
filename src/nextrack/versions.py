@@ -68,6 +68,7 @@ def _is_extended_mix(candidate: Track, track: Track) -> bool:
         candidate.video_id is not None
         and _Title.parse(candidate.title).is_extended_mix_of(_Title.parse(track.title))
         and _same_artists(candidate, track)
+        and not _is_remix_by_someone_else(candidate, track)
         and _is_longer(candidate, track)
     )
 
@@ -82,6 +83,15 @@ def _same_artists(one: Track, other: Track) -> bool:
     """Whether all artists of one side appear on the other. Unknown artists are never the same."""
     fewer, more = sorted((_artists(one), _artists(other)), key=len)
     return bool(fewer) and fewer <= more
+
+
+def _is_remix_by_someone_else(candidate: Track, track: Track) -> bool:
+    """Whether only the candidate is a remix, probably made by an artist the Track lacks."""
+    return (
+        _Title.parse(candidate.title).is_remix
+        and not _Title.parse(track.title).is_remix
+        and not _artists(candidate) <= _artists(track)
+    )
 
 
 def _artists(track: Track) -> set[str]:
