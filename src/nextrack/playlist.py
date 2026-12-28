@@ -85,6 +85,10 @@ class Track:
     def label(self) -> str:
         return " - ".join(filter(None, (", ".join(self.artists), self.title)))
 
+    @property
+    def has_known_artists(self) -> bool:
+        return bool(self.artists) and self.artists != _NO_NAME
+
 
 def track_from_entry(entry: dict[str, Any]) -> Track:
     album = entry.get("album") or {}
@@ -203,7 +207,7 @@ def _completed(tracks: tuple[Track, ...], videos: list[Video]) -> tuple[Track, .
 def _is_video_of(track: Track, video: Video) -> bool:
     if video.title != track.title:
         return False
-    if not track.artists or track.artists == _NO_NAME:
+    if not track.has_known_artists:
         return True
     channel = video.channel
     return channel is not None and any(_same_name(artist, channel) for artist in track.artists)

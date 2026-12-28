@@ -42,7 +42,7 @@ nextrack looks for the Extended Mix of a Track in its album first, and then amon
 
 ### Duplicates
 
-If several Tracks lead to the same version, only the first one is downloaded, for example if the Playlist contains both a Track and its Extended Mix. Two versions are the same if they are the same entry of YouTube Music, or have the same artists and the same full title; upper and lower case, accents and punctuation do not matter. `--dry-run` shows which Tracks these are:
+If several Tracks lead to the same version, only the first one is downloaded, for example if the Playlist contains both a Track and its Extended Mix. Two versions are the same if they are the same entry of YouTube Music, or have the same artists and the same full title; upper and lower case do not matter. `--dry-run` shows which Tracks these are:
 
 ```
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)

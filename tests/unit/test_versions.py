@@ -1,4 +1,4 @@
-"""Which version of a Track nextrack prefers, given what YouTube Music has to offer."""
+"""Which version of a Track nextrack prefers, and which versions it takes for the same."""
 
 from dataclasses import replace
 from typing import Any
@@ -7,7 +7,7 @@ import pytest
 from ytmusicapi.exceptions import YTMusicServerError
 
 from nextrack.playlist import Track
-from nextrack.versions import SearchFailed, identities, preferred_version
+from nextrack.versions import EarlierVersions, SearchFailed, preferred_version
 
 ALBUM = "MPREb_KBkpsYpuOTc"
 
@@ -376,7 +376,9 @@ def test_answer_without_the_expected_contents_is_reported_as_a_failed_search() -
 
 
 def same(one: Track, other: Track) -> bool:
-    return not identities(one).isdisjoint(identities(other))
+    earlier = EarlierVersions()
+    earlier.add(one, 1)
+    return earlier.duplicate_of(other) == 1
 
 
 @pytest.mark.parametrize(
@@ -386,11 +388,10 @@ def same(one: Track, other: Track) -> bool:
         pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo", ("A",)), id="artists and title"),
         pytest.param(Track("x", "Foo", ("A", "B")), Track("y", "Foo", ("B", "A")), id="order"),
         pytest.param(
-            Track("x", "Déjà Vu (X Remix)", ("Anamé",)),
-            Track("y", "DEJA VU [X remix]", ("ANAME",)),
-            id="spelling",
+            Track("x", "Foo (X Remix)", ("DJ Barber", "Anamé")),
+            Track("y", "FOO  (X remix)", ("Dj Barber", "ANAME")),
+            id="case and spaces",
         ),
-        pytest.param(Track("x", "Don’t", ("A",)), Track("y", "Don't", ("A",)), id="apostrophe"),
         pytest.param(Track(None, "Foo", ("A",)), Track("y", "Foo", ("A",)), id="without a video"),
     ],
 )
@@ -412,8 +413,11 @@ def test_versions_are_the_same(one: Track, other: Track) -> None:
         ),
         pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo (feat. B)", ("A",)), id="guest"),
         pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo (Official Video)", ("A",)), id="label"),
-        pytest.param(Track("x", "???", ("A",)), Track("y", "!!!", ("A",)), id="only punctuation"),
+        pytest.param(Track("x", "Foo 1.1", ("A",)), Track("y", "Foo 11", ("A",)), id="dot"),
+        pytest.param(Track("x", "Foo in C#", ("A",)), Track("y", "Foo in C", ("A",)), id="sharp"),
         pytest.param(Track("x", "Foo", ()), Track("y", "Foo", ()), id="unknown artists"),
+        # What YouTube Music now and then reports instead of the artist.
+        pytest.param(Track("x", "Foo", ("null",)), Track("y", "Foo", ("null",)), id="null"),
         pytest.param(Track(None, "Foo", ("A",)), Track(None, "Bar", ("A",)), id="without a video"),
     ],
 )

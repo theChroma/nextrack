@@ -191,7 +191,7 @@ def test_dry_run_without_a_search_shows_every_track_as_it_is(
 
 
 def playlist_entry(video_id: str | None, title: str, *artists: str) -> dict[str, Any]:
-    """A song in a Playlist as ytmusicapi returns it, greyed out if it has no video ID."""
+    """An entry of a Playlist as ytmusicapi returns it, greyed out if it has no video ID."""
     return {
         "videoId": video_id,
         "title": title,
@@ -265,7 +265,7 @@ def test_duplicate_of_a_duplicate_is_one_as_well(
     assert "[3/3] Duplicate of [1/3], skipped: A, B - Foo\n" in capsys.readouterr().out
 
 
-def test_duplicate_of_an_unavailable_track_is_downloaded_in_its_place(
+def test_later_track_steps_in_for_an_unavailable_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     youtube_music = music_with(
@@ -328,7 +328,7 @@ def test_dry_run_shows_the_duplicates(
         "[3/4] A - Foo",
         "[4/4] Duplicate of [1/4]: Kevin McKay, Giovi - No Scrubs (Official Video)"
         " -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
-        "Dry run: 1 Extended Mix and 2 Duplicates found, nothing downloaded",
+        "Dry run: 2 Extended Mixes and 2 Duplicates found, nothing downloaded",
     ]
     assert files_in(tmp_path) == {}
 

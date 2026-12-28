@@ -1,4 +1,4 @@
-"""Finding the Preferred Version of a Track."""
+"""Finding the Preferred Version of a Track, and telling which versions are the same."""
 
 import re
 import unicodedata
@@ -35,17 +35,40 @@ def preferred_version(source: SongSource, track: Track) -> Track:
     return _from_album(source, track) or _from_search(source, track) or track
 
 
-def identities(version: Track) -> set[object]:
-    """What makes a version the same as another: two of them are the same if they share any.
+type _Identity = str | tuple[frozenset[str], str]
 
-    Only the spelling of artists and title does not matter. Unknown artists are never the same.
-    """
-    found: set[object] = set()
+
+class EarlierVersions:
+    """The versions of earlier Tracks, to tell which Track is a Duplicate of which."""
+
+    def __init__(self) -> None:
+        self._numbers: dict[_Identity, int] = {}
+
+    def add(self, version: Track, number: int) -> None:
+        """Remember the Preferred Version of the Track with this number in the Playlist."""
+        for identity in _identities(version):
+            self._numbers.setdefault(identity, number)
+
+    def duplicate_of(self, version: Track) -> int | None:
+        """The number of the first Track with the same version, if there is one."""
+        numbers = [self._numbers.get(identity) for identity in _identities(version)]
+        first = min((number for number in numbers if number is not None), default=None)
+        if first is not None:
+            # The same version may come with other artists, by which later Tracks match.
+            self.add(version, first)
+        return first
+
+
+def _identities(version: Track) -> set[_Identity]:
+    """Two versions are the same if they have any of these in common."""
+    identities: set[_Identity] = set()
     if version.video_id is not None:
-        found.add(version.video_id)
-    if artists := _artists(version):
-        found.add((frozenset(artists), _without_spelling(version.title)))
-    return found
+        identities.add(version.video_id)
+    if version.has_known_artists:
+        # Punctuation counts: "Foo 1.1" is not "Foo 11", and a wrong match loses a Track.
+        title = " ".join(_normalized(version.title).split())
+        identities.add((frozenset(_artists(version)), title))
+    return identities
 
 
 def _from_album(source: SongSource, track: Track) -> Track | None:
@@ -108,12 +131,8 @@ def _is_remix_by_someone_else(candidate: Track, track: Track) -> bool:
 
 
 def _artists(track: Track) -> set[str]:
-    return {_without_spelling(name) for name in track.artists}
-
-
-def _without_spelling(text: str) -> str:
-    """The text without case, accents and punctuation, unless it consists of nothing else."""
-    return " ".join(_words(_normalized(text))) or text
+    # Some names consist of nothing but punctuation.
+    return {" ".join(_words(_normalized(name))) or name for name in track.artists}
 
 
 # Words that say nothing about which recording it is, as long as they are in the addition.

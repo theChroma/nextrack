@@ -34,7 +34,7 @@ from nextrack.playlist import (
     read_playlist,
     with_year,
 )
-from nextrack.versions import SearchFailed, SongSource, identities, preferred_version
+from nextrack.versions import EarlierVersions, SearchFailed, SongSource, preferred_version
 from nextrack.youtube import YouTube
 
 
@@ -196,46 +196,27 @@ def _show_preferred_versions(
     total = len(playlist.tracks)
     print(f"{playlist.title}: {total} Tracks")
     extended = duplicates = 0
-    earlier = _EarlierVersions()
+    earlier = EarlierVersions()
     for number, track in enumerate(playlist.tracks, start=1):
         position = f"[{number}/{total}]"
-        version = _version_to_download(args, youtube_music, track)
-        shown = track.label if version == track else f"{track.label} -> {version.label}"
-        if first := earlier.number_of(version):
+        preferred = _version_to_download(args, youtube_music, track)
+        shown = track.label
+        if preferred != track:
+            shown += f" -> {preferred.label}"
+            extended += 1
+        if first := earlier.duplicate_of(preferred):
             print(f"{position} Duplicate of [{first}/{total}]: {shown}", flush=True)
-            earlier.add(version, first)
             duplicates += 1
             continue
         print(f"{position} {shown}", flush=True)
-        # Without a video there will be no file, so a later Track may still get one.
-        if version.video_id is not None:
-            earlier.add(version, number)
-        if version != track:
-            extended += 1
+        # An Unavailable Track gets no file, so a later one can step in for it.
+        if preferred.video_id is not None:
+            earlier.add(preferred, number)
     print(
-        f"Dry run: {_counted(extended, 'Extended Mix')} and "
-        f"{_counted(duplicates, 'Duplicate')} found, nothing downloaded"
+        f"Dry run: {_counted(extended, 'Extended Mix', 'Extended Mixes')} and "
+        f"{_counted(duplicates, 'Duplicate', 'Duplicates')} found, nothing downloaded"
     )
     return 0
-
-
-class _EarlierVersions:
-    """The versions that need no further download, to tell which Track is a Duplicate of which.
-
-    That of an Unavailable Track is not among them, so that a later Track can step in for it.
-    """
-
-    def __init__(self) -> None:
-        self._numbers: dict[object, int] = {}
-
-    def add(self, version: Track, number: int) -> None:
-        for identity in identities(version):
-            self._numbers.setdefault(identity, number)
-
-    def number_of(self, version: Track) -> int | None:
-        """The number of the first Track with the same version, if there is one."""
-        numbers = (self._numbers.get(identity) for identity in identities(version))
-        return min((number for number in numbers if number is not None), default=None)
 
 
 def _version_to_download(args: _Arguments, youtube_music: SongSource, track: Track) -> Track:
@@ -252,47 +233,46 @@ def _download(
     year_in_name = contains_year(args.filename_template)
     total = len(playlist.tracks)
     print(f"{playlist.title}: {total} Tracks")
-    downloaded = duplicates = skipped = unavailable = 0
-    earlier = _EarlierVersions()
+    downloaded = skipped = unavailable = duplicates = 0
+    # Only those with a file: a later Track can step in for an Unavailable one.
+    earlier = EarlierVersions()
     for number, track in enumerate(playlist.tracks, start=1):
         position = f"[{number}/{total}]"
-        version = _version_to_download(args, youtube_music, track)
-        if first := earlier.number_of(version):
+        preferred = _version_to_download(args, youtube_music, track)
+        if first := earlier.duplicate_of(preferred):
             print(f"{position} Duplicate of [{first}/{total}], skipped: {track.label}")
-            earlier.add(version, first)
             duplicates += 1
             continue
-        track = version
         try:
             format = args.format
             if format == "best":
-                format = youtube.best_format(_require_video(track))
+                format = youtube.best_format(_require_video(preferred))
             if year_in_name:
-                track = _with_year_if_known(youtube_music, track)
-            name = file_name(track, EXTENSIONS[format], args.filename_template)
+                preferred = _with_year_if_known(youtube_music, preferred)
+            name = file_name(preferred, EXTENSIONS[format], args.filename_template)
             target = args.output / name
             if target.exists():
                 print(f"{position} Already exists, skipped: {name}")
-                earlier.add(version, number)
+                earlier.add(preferred, number)
                 skipped += 1
                 continue
-            _require_video(track)
+            _require_video(preferred)
             print(f"{position} Downloading: {name}", flush=True)
             if args.embed_metadata and not year_in_name:
-                track = _with_year_if_known(youtube_music, track)
+                preferred = _with_year_if_known(youtube_music, preferred)
             settings = AudioSettings(
                 format, args.audio_quality or "0", args.embed_metadata, args.embed_thumbnail
             )
-            audio = save_audio(youtube, track, settings, target)
+            audio = save_audio(youtube, preferred, settings, target)
         except ConversionFailed as error:
             return _fail(str(error))
         except DownloadFailed as error:
-            if not track.greyed_out:
+            if not preferred.greyed_out:
                 return _fail(f"Download failed: {error}")
-            print(f"{position} Not available: {track.label} ({error})")
+            print(f"{position} Not available: {preferred.label} ({error})")
             unavailable += 1
         else:
-            earlier.add(version, number)
+            earlier.add(preferred, number)
             downloaded += 1
             if mention_quality and audio.copied:
                 print(
@@ -302,14 +282,13 @@ def _download(
                 mention_quality = False
     print(
         f"Done: {downloaded} downloaded, {skipped} already there, {unavailable} not available, "
-        f"{_counted(duplicates, 'Duplicate')}"
+        f"{_counted(duplicates, 'Duplicate', 'Duplicates')}"
     )
     return 1 if unavailable else 0
 
 
-def _counted(number: int, noun: str) -> str:
-    plural = f"{noun}es" if noun.endswith("x") else f"{noun}s"
-    return f"{number} {noun if number == 1 else plural}"
+def _counted(number: int, singular: str, plural: str) -> str:
+    return f"{number} {singular if number == 1 else plural}"
 
 
 def _require_video(track: Track) -> str:
