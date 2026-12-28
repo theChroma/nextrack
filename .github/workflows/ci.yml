@@ -42,6 +42,6 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - name: Type check
         run: uv run --locked mypy
-      # The live tests are left out: they need the real YouTube, which often blocks cloud servers.
+      # The live tests need the real YouTube, so they run every week in live.yml instead.
       - name: Offline tests
         run: uv run --locked pytest
