@@ -1,4 +1,4 @@
-"""Reading a Playlist from YouTube Music."""
+"""Reading a Playlist, and the albums of its Tracks, from YouTube Music."""
 
 import re
 from dataclasses import dataclass, replace
@@ -73,7 +73,7 @@ class Track:
     album_id: str | None = None
     """None for a greyed-out Track, even if the name of the album is known."""
     artwork_url: str | None = None
-    """The square artwork of a song. Videos have none."""
+    """The square artwork of the album. None for a Track without an album."""
     year: int | None = None
     """When the album was released. A Playlist does not say; see with_year()."""
 

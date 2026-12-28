@@ -6,7 +6,6 @@ import re
 import shutil
 import sys
 from collections.abc import Sequence
-from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
 
@@ -20,7 +19,7 @@ from nextrack.audio import (
     DownloadFailed,
     save_audio,
 )
-from nextrack.filenames import InvalidTemplate, check_template, file_name
+from nextrack.filenames import InvalidTemplate, check_template, contains_year, file_name
 from nextrack.playlist import (
     AlbumSource,
     AlbumUnreadable,
@@ -45,6 +44,18 @@ class YouTubeSource(AudioSource, VideoListing, Protocol):
     pass
 
 
+class _Arguments(argparse.Namespace):
+    """What _parser() finds on the command line."""
+
+    playlist_url: str
+    output: Path
+    format: str
+    audio_quality: str | None
+    filename_template: str | None
+    embed_metadata: bool
+    embed_thumbnail: bool
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -56,7 +67,7 @@ def main(
             stream.reconfigure(errors="replace")
 
     parser = _parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(argv, _Arguments())
     try:
         playlist_id = playlist_id_from_url(args.playlist_url)
     except InvalidPlaylistUrl:
@@ -152,35 +163,36 @@ def _filename_template(text: str) -> str:
 
 def _download(
     playlist: Playlist,
-    args: argparse.Namespace,
+    args: _Arguments,
     youtube_music: AlbumSource,
     youtube: AudioSource,
 ) -> int:
-    settings = AudioSettings(
-        args.format, args.audio_quality or "0", args.embed_metadata, args.embed_thumbnail
-    )
     mention_quality = args.audio_quality is not None
-    year_in_name = "release_year" in (args.filename_template or "")
+    year_in_name = contains_year(args.filename_template)
     total = len(playlist.tracks)
     print(f"{playlist.title}: {total} Tracks")
     downloaded = skipped = unavailable = 0
     for number, track in enumerate(playlist.tracks, start=1):
         position = f"[{number}/{total}]"
         try:
-            if args.format == "best":
-                settings = replace(settings, format=youtube.best_format(_video_id(track)))
+            format = args.format
+            if format == "best":
+                format = youtube.best_format(_require_video(track))
             if year_in_name:
-                track = _dated(youtube_music, track)
-            name = file_name(track, EXTENSIONS[settings.format], args.filename_template)
+                track = _with_year_if_known(youtube_music, track)
+            name = file_name(track, EXTENSIONS[format], args.filename_template)
             target = args.output / name
             if target.exists():
                 print(f"{position} Already exists, skipped: {name}")
                 skipped += 1
                 continue
-            _video_id(track)
+            _require_video(track)
             print(f"{position} Downloading: {name}", flush=True)
-            if settings.embed_metadata and not year_in_name:
-                track = _dated(youtube_music, track)
+            if args.embed_metadata and not year_in_name:
+                track = _with_year_if_known(youtube_music, track)
+            settings = AudioSettings(
+                format, args.audio_quality or "0", args.embed_metadata, args.embed_thumbnail
+            )
             audio = save_audio(youtube, track, settings, target)
         except ConversionFailed as error:
             return _fail(str(error))
@@ -201,13 +213,13 @@ def _download(
     return 1 if unavailable else 0
 
 
-def _video_id(track: Track) -> str:
+def _require_video(track: Track) -> str:
     if track.video_id is None:
         raise DownloadFailed("YouTube does not play it either")
     return track.video_id
 
 
-def _dated(youtube_music: AlbumSource, track: Track) -> Track:
+def _with_year_if_known(youtube_music: AlbumSource, track: Track) -> Track:
     try:
         return with_year(youtube_music, track)
     except AlbumUnreadable as error:

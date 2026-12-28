@@ -70,7 +70,7 @@ def test_track_without_artists_is_labelled_with_its_title() -> None:
 ARTWORK = "https://yt3.googleusercontent.com/pg_yQg_ytsxaooql68x"
 
 
-def test_song_keeps_its_album_and_gets_the_artwork_in_a_useful_size() -> None:
+def test_track_keeps_its_album_and_gets_the_artwork_in_a_useful_size() -> None:
     # Recorded from YouTube Music, where no entry has anything bigger than this.
     song = entry("0RlxUPQgAIM", "Sientela (Radio Edit)", "David Novacek") | {
         "album": {"name": "Sientela", "id": "MPREb_KBkpsYpuOTc"},
@@ -86,7 +86,7 @@ def test_song_keeps_its_album_and_gets_the_artwork_in_a_useful_size() -> None:
     assert track.artwork_url == f"{ARTWORK}=w544-h544-l90-rj"
 
 
-def test_video_has_neither_album_nor_artwork() -> None:
+def test_track_without_an_album_has_no_artwork_either() -> None:
     video = entry("dQw4w9WgXcQ", "Never Gonna Give You Up", "Rick Astley") | {
         "album": None,
         "thumbnails": [
@@ -111,26 +111,26 @@ class Albums:
         return self.album
 
 
-SONG = Track("id", "Sientela", ("David Novacek",), album="Sientela", album_id="MPREb_KBkpsYpuOTc")
+TRACK = Track("id", "Sientela", ("David Novacek",), album="Sientela", album_id="MPREb_KBkpsYpuOTc")
 
 
-def test_year_of_a_song_is_that_of_its_album() -> None:
-    assert with_year(Albums(title="Sientela", year="2024"), SONG).year == 2024
+def test_year_of_a_track_is_that_of_its_album() -> None:
+    assert with_year(Albums(title="Sientela", year="2024"), TRACK).year == 2024
 
 
 def test_year_stays_unknown_if_the_album_does_not_say() -> None:
-    assert with_year(Albums(title="Sientela"), SONG).year is None
+    assert with_year(Albums(title="Sientela"), TRACK).year is None
 
 
 def test_track_without_an_album_has_no_year() -> None:
-    video = Track("id", "Never Gonna Give You Up", ("Rick Astley",))
+    track = Track("id", "Never Gonna Give You Up", ("Rick Astley",))
 
-    assert with_year(Albums(year="2024"), video) == video
+    assert with_year(Albums(year="2024"), track) == track
 
 
 def test_unreadable_album_is_reported() -> None:
     with pytest.raises(AlbumUnreadable):
-        with_year(Albums(year="2024"), replace(SONG, album_id="MPREb_other"))
+        with_year(Albums(year="2024"), replace(TRACK, album_id="MPREb_other"))
 
 
 def entry(video_id: str | None, title: str, artist: str = "Artist") -> dict[str, Any]:

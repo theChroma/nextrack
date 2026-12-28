@@ -24,6 +24,7 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests/integration"]
 addopts = "--import-mode=importlib -m 'not live'"
 markers = ["live: talks to the real YouTube; run with `pytest -m live`"]
 

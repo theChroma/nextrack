@@ -27,7 +27,7 @@ Put the URL in quotes if it contains an `&`. A Track whose file already exists i
 | `--no-embed-metadata` | tags on | Leave out title, artists, album and year |
 | `--no-embed-thumbnail` | cover on | Leave out the cover |
 
-YouTube only knows the album and year of songs, so videos go without. `wav` files cannot carry a cover.
+Tracks that YouTube Music does not assign to an album, such as most videos, have no album and year. `wav` files cannot carry a cover.
 
 ### File names
 

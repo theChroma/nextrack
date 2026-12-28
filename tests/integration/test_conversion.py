@@ -1,12 +1,11 @@
 """Finishing downloaded audio with the real ffmpeg, on short generated sounds. No network access."""
 
-import json
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
 
 import pytest
+from ffprobe import probe
 
 from nextrack.audio import AudioSettings, ConversionFailed
 from nextrack.conversion import finish_audio
@@ -44,15 +43,6 @@ def aac(sounds: Path, tmp_path: Path) -> Path:
 @pytest.fixture
 def video(sounds: Path, tmp_path: Path) -> Path:
     return Path(shutil.copy(sounds / "video.mp4", tmp_path))
-
-
-def probe(file: Path) -> dict[str, Any]:
-    result = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(file)],
-        capture_output=True,
-        check=True,
-    )
-    return dict(json.loads(result.stdout))
 
 
 def codecs(file: Path) -> list[str]:

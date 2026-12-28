@@ -1,11 +1,9 @@
 """The nextrack command against the real YouTube. Runs only with `pytest -m live`."""
 
-import json
-import subprocess
 from pathlib import Path
-from typing import Any
 
 import pytest
+from ffprobe import probe
 from ytmusicapi import YTMusic
 
 from nextrack.audio import Audio, AudioSettings, save_audio
@@ -17,15 +15,6 @@ pytestmark = pytest.mark.live
 
 # Our own unlisted Playlist: a song, an official music video and a user upload.
 PLAYLIST = "https://music.youtube.com/playlist?list=PLEW2iCNjCBHM"
-
-
-def probe(file: Path) -> dict[str, Any]:
-    result = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(file)],
-        capture_output=True,
-        check=True,
-    )
-    return dict(json.loads(result.stdout))
 
 
 class EmptyFiles(YouTube):

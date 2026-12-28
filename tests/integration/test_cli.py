@@ -363,9 +363,9 @@ def test_everything_known_about_a_track_is_there_for_the_tags(tmp_path: Path) ->
 
     nextrack(URL, "-o", str(tmp_path), youtube=youtube)
 
-    song = youtube.fetched[0][0]
-    assert (song.title, song.artists) == ("Sientela (Radio Edit)", ("David Novacek", "George Cooper"))
-    assert (song.album, song.year) == ("Sientela", 2024)
+    track = youtube.fetched[0][0]
+    assert (track.title, track.artists) == ("Sientela (Radio Edit)", ("David Novacek", "George Cooper"))
+    assert (track.album, track.year) == ("Sientela", 2024)
 
 
 def test_tags_and_cover_are_on_unless_switched_off(tmp_path: Path) -> None:

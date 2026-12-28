@@ -23,6 +23,11 @@ def check_template(template: str) -> None:
         raise InvalidTemplate(str(error))
 
 
+def contains_year(template: str | None) -> bool:
+    """Whether file_name() needs the year of the Track for this template."""
+    return template is not None and "release_year" in template
+
+
 def file_name(track: Track, extension: str, template: str | None = None) -> str:
     """The name yt-dlp gives the file, with characters Windows forbids replaced.
 
