@@ -423,22 +423,33 @@ class _Failures:
             print_error(f"YouTube changes often, so an update might help:\n  {_how_to_update()}")
 
 
-def _is_executable() -> bool:
-    """Whether this is the standalone executable. PyInstaller sets the attribute."""
+def _is_standalone_executable() -> bool:
+    """Whether nextrack was installed as one. PyInstaller sets the attribute."""
     return getattr(sys, "frozen", False)
 
 
 def _how_to_update() -> str:
-    if _is_executable():
+    if _is_standalone_executable():
         return "https://github.com/theChroma/nextrack/releases/latest"
     return "uv tool upgrade nextrack"
 
 
 def _command(argv: Sequence[str]) -> str:
     """What to type into a terminal to run nextrack with these arguments."""
-    # The executable is often not on the PATH, so it takes the path that the user typed.
-    program = _quoted(sys.argv[0]) if _is_executable() else "nextrack"
-    return " ".join([program, *map(_quoted, argv)])
+    return " ".join([_program(), *map(_quoted, argv)])
+
+
+def _program() -> str:
+    if not _is_standalone_executable():
+        return "nextrack"
+    file = Path(sys.executable)
+    # Short forms where possible, because PowerShell does not run a path in quotes.
+    if file.parent == Path.cwd():
+        return _quoted(f".{os.sep}{file.name}")
+    found = shutil.which("nextrack")
+    if found and file.samefile(found):
+        return "nextrack"
+    return _quoted(str(file))
 
 
 def _quoted(argument: str) -> str:

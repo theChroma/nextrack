@@ -552,6 +552,7 @@ def test_run_goes_on_if_a_file_cannot_be_saved(
 
 
 QUOTE = '"' if os.name == "nt" else "'"
+EXECUTABLE = "nextrack.exe" if os.name == "nt" else "nextrack"
 
 
 def test_command_to_run_again_can_be_pasted_into_a_terminal(
@@ -589,16 +590,39 @@ def test_command_to_run_again_is_the_one_the_user_ran(
     assert f"nextrack {QUOTE}{URL}{QUOTE} --format opus\n" in capsys.readouterr().err
 
 
-def test_command_to_run_again_starts_the_executable_the_way_the_user_did(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("current_directory", "on_path", "program"),
+    [
+        pytest.param("my programs", False, f".{os.sep}{EXECUTABLE}", id="next to it"),
+        pytest.param("music", True, "nextrack", id="on the PATH"),
+        pytest.param(
+            "music", False, f"{QUOTE}{{directory}}{os.sep}{EXECUTABLE}{QUOTE}", id="elsewhere"
+        ),
+    ],
+)
+def test_command_to_run_again_finds_the_executable(
+    current_directory: str,
+    on_path: bool,
+    program: str,
+    ffmpeg_installed: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.chdir(tmp_path)
+    directory = tmp_path / "my programs"
+    directory.mkdir()
+    (tmp_path / "music").mkdir()
+    (directory / EXECUTABLE).touch(mode=0o755)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "argv", ["./nextrack", URL])
+    monkeypatch.setattr(sys, "executable", str(directory / EXECUTABLE))
+    if on_path:
+        monkeypatch.setenv("PATH", os.pathsep.join([str(ffmpeg_installed), str(directory)]))
+    monkeypatch.chdir(tmp_path / current_directory)
 
-    main(youtube_music=BrokenSearch(), youtube=FakeYouTube())
+    nextrack(URL, youtube_music=BrokenSearch())
 
-    assert f"  ./nextrack {QUOTE}{URL}{QUOTE}\n" in capsys.readouterr().err
+    command = f"{program.format(directory=directory)} {QUOTE}{URL}{QUOTE}"
+    assert f"  {command}\n" in capsys.readouterr().err
 
 
 def test_second_run_only_downloads_what_failed(tmp_path: Path) -> None:
@@ -639,7 +663,7 @@ def test_update_is_suggested_after_a_failed_download(
     assert UPDATE in capsys.readouterr().err
 
 
-def test_executable_is_updated_by_a_download(
+def test_latest_release_is_suggested_as_the_update_of_the_executable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(sys, "frozen", True, raising=False)
