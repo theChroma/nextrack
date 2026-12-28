@@ -4,12 +4,16 @@ import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from nextrack.audio import EXTENSIONS, AudioSource, DownloadFailed, VideoUnplayable
 from nextrack.filenames import contains_year, file_name
 from nextrack.playlist import AlbumSource, AlbumUnreadable, Playlist, Track, with_year
 from nextrack.terminal import clear_progress, print_error, show_progress
 from nextrack.versions import EarlierVersions, SearchFailed, SongSource, preferred_version
+
+
+type OnConflict = Literal["ask", "skip", "replace"]
 
 
 @dataclass(frozen=True)
@@ -19,29 +23,28 @@ class PlanSettings:
     """One of EXTENSIONS, or best."""
     filename_template: str | None
     extended_search: bool
-    on_conflict: str
-    """ask, skip or replace."""
+    on_conflict: OnConflict
 
 
 @dataclass(frozen=True)
 class Download:
-    number: int
-    """The position of the Track in the Playlist, as in all of these."""
+    position: str
+    """Of the Track in the Playlist, such as [2/4]. The same in all of these."""
     track: Track
     preferred: Track
     format: str
     """One of EXTENSIONS."""
     name: str
     target: Path
-    exists: bool
-    """There is a file already, so this is only to be done if the user wants to replace it."""
+    is_conflict: bool
+    """There is a file already, which this replaces if the user agrees."""
 
 
 @dataclass(frozen=True)
 class AlreadyThere:
-    """There is a file already, and it stays."""
+    """There is a file already, and it stays, or there is nothing to replace it with."""
 
-    number: int
+    position: str
     track: Track
     preferred: Track
     name: str
@@ -49,23 +52,23 @@ class AlreadyThere:
 
 @dataclass(frozen=True)
 class Duplicate:
-    number: int
+    position: str
     track: Track
     preferred: Track
-    first: int
-    """The number of the Track whose Duplicate it is."""
+    first: str
+    """The position of the Track whose Duplicate it is."""
 
 
 @dataclass(frozen=True)
 class Unavailable:
-    number: int
+    position: str
     preferred: Track
     reason: str
 
 
 @dataclass(frozen=True)
 class Failed:
-    number: int
+    position: str
     reason: str
     update_might_help: bool = False
 
@@ -101,75 +104,103 @@ class _Planner:
         self._total = total
         # Both without the Unavailable Tracks, because a later Track can step in for them.
         self._earlier = EarlierVersions()
-        self._names: dict[str, tuple[int, Track]] = {}
+        self._names: dict[str, tuple[str, Track]] = {}
+        """The Track that got the name, by the name without regard to case."""
 
     def plan(self, number: int, track: Track) -> Plan:
+        position = self._position(number)
         preferred = track
         if self._settings.extended_search:
             try:
                 preferred = preferred_version(self._youtube_music, track)
             except SearchFailed as error:
-                return Failed(number, str(error))
+                return Failed(position, str(error))
         if first := self._earlier.duplicate_of(preferred):
-            return Duplicate(number, track, preferred, first)
-        try:
-            plan = self._plan_file(number, track, preferred)
-        except DownloadFailed as error:
-            plan = download_failure(number, preferred, error)
-        except OSError as error:
-            plan = save_failure(number, preferred, error)
-        if not isinstance(plan, Unavailable):
-            self._earlier.add(preferred, number)
-        return plan
-
-    def _plan_file(self, number: int, track: Track, preferred: Track) -> Plan:
-        """Raises DownloadFailed or OSError."""
-        settings = self._settings
-        format = settings.format
-        if format == "best":
-            format = self._youtube.best_format(_require_video(preferred))
-        if contains_year(settings.filename_template):
+            return Duplicate(position, track, preferred, self._position(first))
+        if contains_year(self._settings.filename_template):
             preferred = with_year_if_known(self._youtube_music, preferred)
-        name = file_name(preferred, EXTENSIONS[format], settings.filename_template)
 
-        # Windows does not tell upper from lower case.
-        key = str(Path(name)).casefold()
-        if key in self._names:
-            first, other = self._names[key]
-            return Failed(
-                number,
-                f"Same file name as [{first}/{self._total}]: {preferred.label} and {other.label} "
-                f"would both be {name}. To tell them apart, add a field such as %(id)s to "
-                "--filename-template",
-            )
-        self._names[key] = number, preferred
-
-        target = settings.output / name
-        exists = target.exists()
-        already_there = AlreadyThere(number, track, preferred, name)
-        if exists and settings.on_conflict == "skip":
-            return already_there
-        if preferred.greyed_out and settings.format != "best":
-            # Only YouTube knows whether it is an Unavailable Track.
+        format = self._settings.format
+        failure = None
+        # Only YouTube knows the best format, and which Greyed-out Tracks are Unavailable Tracks.
+        if format == "best" or preferred.greyed_out:
             try:
-                self._youtube.best_format(_require_video(preferred))
-            except VideoUnplayable:
-                if exists and settings.on_conflict == "ask":
-                    # There is nothing to replace it with, so there is no point in asking.
-                    return already_there
-                del self._names[key]
-                raise
-        return Download(number, track, preferred, format, name, target, exists)
+                best = self._youtube.best_format(_require_video(preferred))
+                format = best if format == "best" else format
+            except DownloadFailed as error:
+                failure = download_failure(position, preferred, error)
+        try:
+            if isinstance(failure, Unavailable):
+                return self._existing_file(position, track, preferred, format) or failure
+            self._earlier.add(preferred, number)
+            if format == "best":
+                assert failure is not None
+                self._reserve_names(position, preferred)
+                return failure
+            # Any other failure may be over by the time of the download.
+            return self._plan_file(position, track, preferred, format)
+        except OSError as error:
+            return save_failure(position, preferred, error)
+
+    def _existing_file(
+        self, position: str, track: Track, preferred: Track, format: str
+    ) -> AlreadyThere | None:
+        """The file of an Unavailable Track, unless the user wants a new one.
+
+        The Track does not claim it, because it can just as well be that of a later Track.
+        """
+        if format == "best" or self._settings.on_conflict == "replace":
+            return None
+        name = self._name(preferred, EXTENSIONS[format])
+        if not (self._settings.output / name).exists():
+            return None
+        return AlreadyThere(position, track, preferred, name)
+
+    def _reserve_names(self, position: str, preferred: Track) -> None:
+        """For a Track that failed before its extension was known.
+
+        Otherwise the next run would take the file of a different Track for that of this one.
+        """
+        for extension in set(EXTENSIONS.values()):
+            name = self._name(preferred, extension)
+            self._names.setdefault(_ignoring_case(name), (position, preferred))
+
+    def _plan_file(self, position: str, track: Track, preferred: Track, format: str) -> Plan:
+        """Raises OSError."""
+        name = self._name(preferred, EXTENSIONS[format])
+        first, other = self._names.setdefault(_ignoring_case(name), (position, preferred))
+        if first != position:
+            return Failed(
+                position,
+                f"Same file name as {first}: {preferred.label} and {other.label} would both be "
+                f"{name}. To tell them apart, add a field such as %(id)s to --filename-template",
+            )
+        target = self._settings.output / name
+        exists = target.exists()
+        if exists and self._settings.on_conflict == "skip":
+            return AlreadyThere(position, track, preferred, name)
+        return Download(position, track, preferred, format, name, target, is_conflict=exists)
+
+    def _name(self, preferred: Track, extension: str) -> str:
+        return file_name(preferred, extension, self._settings.filename_template)
+
+    def _position(self, number: int) -> str:
+        return f"[{number}/{self._total}]"
 
 
-def download_failure(number: int, preferred: Track, error: DownloadFailed) -> Unavailable | Failed:
+def _ignoring_case(name: str) -> str:
+    # Windows does not tell upper from lower case.
+    return str(Path(name)).casefold()
+
+
+def download_failure(position: str, preferred: Track, error: DownloadFailed) -> Unavailable | Failed:
     if preferred.greyed_out and isinstance(error, VideoUnplayable):
-        return Unavailable(number, preferred, str(error))
-    return Failed(number, f"Download failed: {preferred.label} ({error})", update_might_help=True)
+        return Unavailable(position, preferred, str(error))
+    return Failed(position, f"Download failed: {preferred.label} ({error})", update_might_help=True)
 
 
-def save_failure(number: int, preferred: Track, error: OSError) -> Failed:
-    return Failed(number, f"Could not save the file: {preferred.label} ({os_reason(error)})")
+def save_failure(position: str, preferred: Track, error: OSError) -> Failed:
+    return Failed(position, f"Could not save the file: {preferred.label} ({os_reason(error)})")
 
 
 def _require_video(track: Track) -> str:

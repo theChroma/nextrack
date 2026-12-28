@@ -28,6 +28,7 @@ from nextrack.planning import (
     Download,
     Duplicate,
     Failed,
+    OnConflict,
     Plan,
     PlanSettings,
     Unavailable,
@@ -40,7 +41,6 @@ from nextrack.planning import (
 from nextrack.playlist import (
     AlbumSource,
     InvalidPlaylistUrl,
-    Playlist,
     PlaylistSource,
     PlaylistUnreadable,
     VideoListing,
@@ -71,7 +71,7 @@ class _Arguments(argparse.Namespace):
     embed_metadata: bool
     embed_thumbnail: bool
     extended_search: bool
-    on_conflict: str
+    on_conflict: OnConflict
     dry_run: bool
 
 
@@ -121,10 +121,10 @@ def main(
         )
         plans = plan_downloads(playlist, settings, youtube_music, youtube)
         if args.dry_run:
-            _show_plan(playlist, plans, failures)
+            _show_plans(plans, failures)
         else:
             args.output.mkdir(parents=True, exist_ok=True)
-            exit_code = _download(playlist, plans, args, youtube_music, youtube, failures)
+            exit_code = _download(plans, args, on_conflict, youtube_music, youtube, failures)
     except PlaylistUnreadable as error:
         return _fail(str(error))
     except OSError as error:
@@ -234,30 +234,24 @@ class _ReadingAlbumsOnce:
         self.get_album = cache(source.get_album)
 
 
-def _show_plan(
-    playlist: Playlist, plans: Iterable[Plan], failures: "_Failures"
-) -> None:
-    total = len(playlist.tracks)
+def _show_plans(plans: Iterable[Plan], failures: "_Failures") -> None:
     extended = duplicates = existing = 0
     for plan in plans:
-        position = f"[{plan.number}/{total}]"
         match plan:
-            case Failed():
-                failures.add(f"{position} {plan.reason}", plan.update_might_help)
-            case Unavailable():
-                print(f"{position} Not available: {plan.preferred.label} ({plan.reason})")
+            case Failed() | Unavailable():
+                _report(plan, failures)
             case Duplicate() | Download() | AlreadyThere():
                 shown = plan.track.label
                 if plan.preferred.label != plan.track.label:
                     shown += f" -> {plan.preferred.label}"
                     extended += 1
                 if isinstance(plan, Duplicate):
-                    shown = f"Duplicate of [{plan.first}/{total}]: {shown}"
+                    shown = f"Duplicate of {plan.first}: {shown}"
                     duplicates += 1
-                elif isinstance(plan, AlreadyThere) or plan.exists:
+                elif isinstance(plan, AlreadyThere) or plan.is_conflict:
                     shown += f" (already exists: {plan.name})"
                     existing += 1
-                print(f"{position} {shown}", flush=True)
+                print(f"{plan.position} {shown}", flush=True)
     print(
         f"Dry run: {_counted(extended, 'Extended Mix', 'Extended Mixes')}, "
         f"{_counted(duplicates, 'Duplicate', 'Duplicates')} and "
@@ -265,63 +259,52 @@ def _show_plan(
     )
 
 
+def _report(plan: Failed | Unavailable, failures: "_Failures") -> None:
+    if isinstance(plan, Failed):
+        failures.add(f"{plan.position} {plan.reason}", plan.update_might_help)
+    else:
+        print(f"{plan.position} Not available: {plan.preferred.label} ({plan.reason})")
+
+
 def _download(
-    playlist: Playlist,
     plans: Iterable[Plan],
     args: _Arguments,
+    on_conflict: OnConflict,
     youtube_music: AlbumSource,
     youtube: AudioSource,
     failures: "_Failures",
 ) -> int:
     """Returns the exit code if there are no failures."""
-    total = len(playlist.tracks)
     downloaded = skipped = unavailable = duplicates = 0
-
-    def report(plan: Unavailable | Failed) -> None:
-        nonlocal unavailable
-        position = f"[{plan.number}/{total}]"
-        if isinstance(plan, Failed):
-            failures.add(f"{position} {plan.reason}", plan.update_might_help)
-        else:
-            print(f"{position} Not available: {plan.preferred.label} ({plan.reason})")
-            unavailable += 1
-
     downloads: list[Download] = []
     for plan in plans:
         match plan:
             case Download():
                 downloads.append(plan)
             case AlreadyThere():
-                print(f"[{plan.number}/{total}] Already exists, skipped: {plan.name}")
+                _say_skipped(plan)
                 skipped += 1
             case Duplicate():
-                print(
-                    f"[{plan.number}/{total}] Duplicate of [{plan.first}/{total}], skipped: "
-                    f"{plan.track.label}"
-                )
+                print(f"{plan.position} Duplicate of {plan.first}, skipped: {plan.track.label}")
                 duplicates += 1
-            case _:
-                report(plan)
+            case Failed() | Unavailable():
+                _report(plan, failures)
+                unavailable += isinstance(plan, Unavailable)
 
-    conflicts = [plan for plan in downloads if plan.exists]
-    if args.on_conflict == "ask":
-        if conflicts:
-            to_replace = _ask_what_to_replace(conflicts, total)
-            for plan in conflicts:
-                if plan.number not in to_replace:
-                    print(f"[{plan.number}/{total}] Already exists, skipped: {plan.name}")
-                    downloads.remove(plan)
-                    skipped += 1
-        elif skipped and not someone_can_answer():
-            print(
-                "Note: Existing files are skipped, because there is no terminal to ask in. "
-                "Use --on-conflict replace to replace them."
-            )
+    if skipped and on_conflict != args.on_conflict:
+        print(
+            "Note: Existing files are skipped, because there is no terminal to ask in. "
+            "Use --on-conflict replace to replace them."
+        )
+    if on_conflict == "ask":
+        for plan in _ask_what_to_skip([plan for plan in downloads if plan.is_conflict]):
+            _say_skipped(plan)
+            downloads.remove(plan)
+            skipped += 1
 
     mention_quality = args.audio_quality is not None
     for plan in downloads:
-        position = f"[{plan.number}/{total}]"
-        print(f"{position} Downloading: {plan.name}", flush=True)
+        print(f"{plan.position} Downloading: {plan.name}", flush=True)
         preferred = plan.preferred
         if args.embed_metadata and not contains_year(args.filename_template):
             preferred = with_year_if_known(youtube_music, preferred)
@@ -329,13 +312,15 @@ def _download(
             plan.format, args.audio_quality or "0", args.embed_metadata, args.embed_thumbnail
         )
         try:
-            audio = save_audio(youtube, preferred, settings, plan.target, replace=plan.exists)
+            audio = save_audio(youtube, preferred, settings, plan.target, replace=plan.is_conflict)
         except ConversionFailed as error:
-            failures.add(f"{position} Conversion failed: {preferred.label} ({error})")
+            failures.add(f"{plan.position} Conversion failed: {preferred.label} ({error})")
         except OSError as error:
-            report(save_failure(plan.number, preferred, error))
+            _report(save_failure(plan.position, preferred, error), failures)
         except DownloadFailed as error:
-            report(download_failure(plan.number, preferred, error))
+            failure = download_failure(plan.position, preferred, error)
+            _report(failure, failures)
+            unavailable += isinstance(failure, Unavailable)
         else:
             downloaded += 1
             if mention_quality and audio.copied:
@@ -364,33 +349,44 @@ _ANSWERS = {
 }
 
 
-def _ask_what_to_replace(conflicts: Sequence[Download], total: int) -> set[int]:
-    """The numbers of the Tracks whose existing file the user wants to replace."""
+def _ask_what_to_skip(conflicts: Sequence[Download]) -> list[Download]:
+    """The Conflicts in which the user wants to keep the existing file."""
+    if not conflicts:
+        return []
     print(f"{_counted(len(conflicts), 'file', 'files')} already there. Your choices for each:")
     print("  s   skip (default)")
     print("  r   replace")
     print("  sa  skip this and all remaining")
     print("  ra  replace this and all remaining")
-    to_replace: set[int] = set()
+    to_skip: list[Download] = []
     for index, plan in enumerate(conflicts):
-        answer = None
-        while answer is None:
-            try:
-                reply = input(f"[{plan.number}/{total}] Already exists: {plan.name} [S/r/sa/ra] ")
-            except EOFError:
-                print("\nNo answer, so the remaining files are skipped.")
-                return to_replace
-            except KeyboardInterrupt:
-                print()
-                raise
-            answer = _ANSWERS.get(" ".join(reply.lower().split()))
-        if answer == "skip all":
-            break
-        if answer == "replace all":
-            return to_replace | {remaining.number for remaining in conflicts[index:]}
-        if answer == "replace":
-            to_replace.add(plan.number)
-    return to_replace
+        match _answer(f"{plan.position} Already exists: {plan.name} [S/r/sa/ra] "):
+            case "skip":
+                to_skip.append(plan)
+            case "skip all":
+                return [*to_skip, *conflicts[index:]]
+            case "replace all":
+                return to_skip
+    return to_skip
+
+
+def _answer(question: str) -> str:
+    """One of the values of _ANSWERS."""
+    while True:
+        try:
+            reply = input(question)
+        except EOFError:
+            print("\nNo answer, so the remaining files are skipped.")
+            return "skip all"
+        except KeyboardInterrupt:
+            print()
+            raise
+        if answer := _ANSWERS.get(" ".join(reply.lower().split())):
+            return answer
+
+
+def _say_skipped(plan: AlreadyThere | Download) -> None:
+    print(f"{plan.position} Already exists, skipped: {plan.name}")
 
 
 class _Failures:

@@ -1049,7 +1049,7 @@ def test_only_the_file_with_the_same_extension_is_replaced(tmp_path: Path) -> No
     assert files[MUSIC_VIDEO.replace(".m4a", ".mp3")] == "mine"
 
 
-def test_existing_file_is_kept_if_its_replacement_cannot_be_downloaded(tmp_path: Path) -> None:
+def test_existing_file_is_kept_if_the_new_one_cannot_be_downloaded(tmp_path: Path) -> None:
     (tmp_path / MUSIC_VIDEO).write_text("mine")
 
     exit_code = nextrack(
@@ -1286,3 +1286,148 @@ def test_dry_run_shows_tracks_with_the_same_file_name(
     assert "[1/2] A - Foo\n" in output
     assert "[2/2] Same file name as [1/2]: B - Foo and A - Foo" in failure_summary(errors)
     assert files_in(tmp_path) == {}
+
+
+@pytest.mark.parametrize("choice", ["ask", "skip"])
+def test_second_run_does_not_take_the_file_of_another_track_for_that_of_an_unavailable_one(
+    choice: str, tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def run() -> int:
+        terminal.will_answer("s")
+        return nextrack(
+            URL,
+            "-o",
+            str(tmp_path),
+            *BY_TITLE,
+            "--on-conflict",
+            choice,
+            youtube_music=music_with(
+                playlist_entry(None, "No Scrubs", "Kevin McKay"),
+                playlist_entry("scrubs", "No Scrubs", "TLC"),
+            ),
+            youtube=FakeYouTube(unplayable="greyed-out"),
+        )
+
+    run()
+    exit_code = run()
+
+    assert exit_code == 0
+    assert files_in(tmp_path) == {"No Scrubs.m4a": "audio of scrubs"}
+    assert "Same file name" not in capsys.readouterr().err
+
+
+def test_user_may_replace_the_file_of_an_unavailable_track_by_a_later_one(
+    tmp_path: Path, terminal: Terminal
+) -> None:
+    (tmp_path / "Kevin McKay - No Scrubs.m4a").write_text("mine")
+    youtube_music = music_with(
+        playlist_entry(None, "No Scrubs", "Kevin McKay"),
+        playlist_entry("scrubs", "No Scrubs", "Kevin McKay"),
+    )
+    terminal.will_answer("r")
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(unplayable="greyed-out"),
+    )
+
+    assert files_in(tmp_path) == {"Kevin McKay - No Scrubs.m4a": "audio of scrubs"}
+
+
+def test_later_track_steps_in_for_an_unavailable_one_with_a_shared_file_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def on_album(album: str, entry: dict[str, Any]) -> dict[str, Any]:
+        return {**entry, "album": {"name": album, "id": None}}
+
+    youtube_music = music_with(
+        on_album("X", playlist_entry("other", "No Scrubs", "TLC")),
+        on_album("X", playlist_entry(None, "No Scrubs", "Kevin McKay")),
+        on_album("Y", playlist_entry("scrubs", "No Scrubs", "Kevin McKay")),
+    )
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        "--filename-template",
+        "%(album)s - %(title)s",
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(unplayable="greyed-out"),
+    )
+
+    output, errors = capsys.readouterr()
+    assert files_in(tmp_path) == {
+        "X - No Scrubs.m4a": "audio of other",
+        "Y - No Scrubs.m4a": "audio of scrubs",
+    }
+    assert "[2/3] Not available: Kevin McKay - No Scrubs" in output
+    assert errors == ""
+
+
+def test_failed_track_keeps_its_file_name_with_the_best_format_too(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"), playlist_entry("second", "Foo", "B")
+    )
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_TITLE,
+        "--format",
+        "best",
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(broken="first"),
+    )
+
+    assert files_in(tmp_path) == {}
+    assert "[2/2] Same file name as [1/2]: B - Foo and A - Foo" in capsys.readouterr().err
+
+
+def test_existing_file_of_a_greyed_out_track_is_skipped_even_if_youtube_does_not_answer(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / GREYED_OUT).write_text("mine")
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="greyed-out"))
+
+    assert exit_code == 0
+    assert files_in(tmp_path)[GREYED_OUT] == "mine"
+
+
+def test_year_in_the_file_name_is_there_for_the_tags_as_well(tmp_path: Path) -> None:
+    youtube = FakeYouTube()
+
+    nextrack(
+        URL, "-o", str(tmp_path), "--filename-template", "%(release_year)s %(id)s", youtube=youtube
+    )
+
+    assert youtube.fetched[0][0].year == 2024
+
+
+def test_album_that_cannot_be_read_is_mentioned_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = FakeYouTubeMusic()
+    youtube_music.album["id"] = "another"
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        "--no-extended-search",
+        "--format",
+        "best",
+        "--filename-template",
+        "%(release_year)s %(id)s",
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(broken="0RlxUPQgAIM"),
+    )
+
+    assert capsys.readouterr().err.count("No year for David Novacek") == 1

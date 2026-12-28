@@ -64,7 +64,7 @@ These fields are known: `id`, `title`, `artist` (all of them, separated by comma
 
 ### Existing files
 
-nextrack looks at every Track before the first download. If some of the files already exist, it asks you about each of them: skip it, replace it, or do the same with all that remain. After that you can leave it alone. `--on-conflict skip` and `--on-conflict replace` decide without asking. Without a terminal, for example in a script, `ask` skips the files.
+nextrack looks at every Track before the first download. If some of the files already exist, which is a conflict, it asks you about each of them: skip it, replace it, or do the same with all that remain. After that you can leave it alone. `--on-conflict skip` and `--on-conflict replace` decide without asking. Without a terminal, for example in a script, `ask` skips the files.
 
 Only a file with the same name and the same extension counts as existing, and nextrack never deletes any other. A file is replaced once the new one is complete, so it stays if the download fails.
 
