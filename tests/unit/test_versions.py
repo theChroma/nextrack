@@ -137,6 +137,14 @@ def test_title_is_not_that_of_the_extended_mix(title: str, candidate: str) -> No
         ("Hurt You (AN21 Mix)", "Hurt You (AN21 Extended Mix)"),
         ("(Intro)", "(Intro) [Extended Mix]"),
         ("Rock-n-Roll", "Rock 'n' Roll (Extended-Mix)"),
+        ("Don´t Stop", "Don't Stop (Extended Mix)"),
+        ("S.O.S.", "SOS (Extended Mix)"),
+        ("Ft. Worth", "Ft. Worth (Extended Mix)"),
+        ("Foo", "Foo (feat. Y - Extended Mix)"),
+        ("I ❤️ U", "I ❤ U (Extended Mix)"),
+        ("ハハ", "ハハ (Extended Mix)"),
+        ("दिल", "दिल (Extended Mix)"),
+        ("Sweet Dreams (Are Made of This) [Remix]", "Sweet Dreams (Are Made of This) [Extended Remix]"),
     ],
 )
 def test_spelling_and_guests_do_not_matter(title: str, candidate: str) -> None:
@@ -150,9 +158,21 @@ def test_spelling_and_guests_do_not_matter(title: str, candidate: str) -> None:
     [
         ("???", "!!! (Extended Mix)"),
         ("Ft. Worth", "Ft. Lauderdale (Extended Mix)"),
+        ("Ft. Worth (X Remix)", "Ft. Lauderdale (X Extended Remix)"),
+        ("Nowhere", "Now Here (Extended Mix)"),
+        ("I ❤ U", "I 💔 U (Extended Mix)"),
+        # Not accents, but different letters.
+        ("ハハ", "パパ (Extended Mix)"),
+        ("दिल", "दाल (Extended Mix)"),
+        ("Foo (feat. Y - X Remix)", "Foo (Extended Mix)"),
+        ("Foo (feat. Y - Extended Mix)", "Foo (Extended Mix)"),
+        # The remix has no name, whatever else the title says.
+        ("Sweet Dreams (Are Made of This) [Remix]", "Sweet Dreams (Are Made of This) [Extended Mix]"),
+        ("Foo (Remix) [2015 Remaster]", "Foo (Extended Mix) [2015 Remaster]"),
+        ("Foo (Original Title) - Remix", "Foo (Original Title) - Extended Mix"),
     ],
 )
-def test_title_without_anything_to_compare_has_no_extended_mix(title: str, candidate: str) -> None:
+def test_similar_title_is_not_that_of_the_extended_mix(title: str, candidate: str) -> None:
     preferred = preferred_version(FakeYouTubeMusic(song(candidate)), track(title))
 
     assert preferred.title == title
@@ -296,5 +316,14 @@ def test_nothing_is_looked_up_for_a_video_uploaded_by_a_user() -> None:
 
 @pytest.mark.parametrize("wanted", [track("Foo"), album_track("Foo")])
 def test_failed_search_is_reported(wanted: Track) -> None:
-    with pytest.raises(SearchFailed, match="503"):
+    with pytest.raises(SearchFailed, match="Extended Mix of A - Foo: .*503"):
         preferred_version(Unreachable(), wanted)
+
+
+def test_answer_without_the_expected_contents_is_reported_as_a_failed_search() -> None:
+    class Changed(FakeYouTubeMusic):
+        def search(self, query: str, filter: str) -> list[dict[str, Any]]:
+            raise KeyError("Unable to find 'contents' using path [...]")
+
+    with pytest.raises(SearchFailed, match="YouTube Music did not return any results"):
+        preferred_version(Changed(), track("Foo"))

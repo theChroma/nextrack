@@ -146,7 +146,7 @@ def test_every_track_is_downloaded_as_it_is_without_a_search(
     }
 
 
-def test_failed_search_ends_the_run_instead_of_downloading_the_normal_version(
+def test_failed_search_ends_the_run_instead_of_downloading_the_track_itself(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=BrokenSearch())

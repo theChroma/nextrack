@@ -71,11 +71,11 @@ class Track:
     """YouTube Music shows the Track but does not play it. YouTube itself may still do."""
     album: str | None = None
     album_id: str | None = None
-    """None for a greyed-out Track, even if the name of the album is known."""
+    """None for a greyed-out Track of a Playlist, even if the name of the album is known."""
     cover_url: str | None = None
     """The square Cover of an Album Track. None for any other Track."""
     year: int | None = None
-    """When the album was released. A Playlist does not say; see with_year()."""
+    """When the album was released. Only the album itself says so; see with_year()."""
     duration: int | None = None
     """In seconds."""
     user_upload: bool = False
@@ -118,8 +118,8 @@ def with_year(source: AlbumSource, track: Track) -> Track:
     return replace(track, year=_year(_read_album(source, track.album_id)))
 
 
-def album_tracks(source: AlbumSource, album_id: str) -> tuple[Track, ...]:
-    """Everything on the album, as Tracks.
+def tracks_on_album(source: AlbumSource, album_id: str) -> tuple[Track, ...]:
+    """Everything on the album, in the form of Tracks, whether or not it is in the Playlist.
 
     Raises AlbumUnreadable.
     """

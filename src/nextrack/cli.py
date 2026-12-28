@@ -22,6 +22,7 @@ from nextrack.audio import (
 )
 from nextrack.filenames import InvalidTemplate, check_template, contains_year, file_name
 from nextrack.playlist import (
+    AlbumSource,
     AlbumUnreadable,
     InvalidPlaylistUrl,
     Playlist,
@@ -194,7 +195,7 @@ def _show_preferred_versions(
     print(f"{playlist.title}: {total} Tracks")
     extended = 0
     for number, track in enumerate(playlist.tracks, start=1):
-        preferred = _preferred_version(args, youtube_music, track)
+        preferred = _version_to_download(args, youtube_music, track)
         if preferred == track:
             print(f"[{number}/{total}] {track.label}", flush=True)
         else:
@@ -205,7 +206,7 @@ def _show_preferred_versions(
     return 0
 
 
-def _preferred_version(args: _Arguments, youtube_music: SongSource, track: Track) -> Track:
+def _version_to_download(args: _Arguments, youtube_music: SongSource, track: Track) -> Track:
     return preferred_version(youtube_music, track) if args.extended_search else track
 
 
@@ -222,7 +223,7 @@ def _download(
     downloaded = skipped = unavailable = 0
     for number, track in enumerate(playlist.tracks, start=1):
         position = f"[{number}/{total}]"
-        track = _preferred_version(args, youtube_music, track)
+        track = _version_to_download(args, youtube_music, track)
         try:
             format = args.format
             if format == "best":
@@ -268,7 +269,7 @@ def _require_video(track: Track) -> str:
     return track.video_id
 
 
-def _with_year_if_known(youtube_music: SongSource, track: Track) -> Track:
+def _with_year_if_known(youtube_music: AlbumSource, track: Track) -> Track:
     try:
         return with_year(youtube_music, track)
     except AlbumUnreadable as error:

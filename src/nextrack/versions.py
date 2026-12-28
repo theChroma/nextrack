@@ -9,11 +9,14 @@ from typing import Any, Literal, Protocol
 from requests import RequestException
 from ytmusicapi.exceptions import YTMusicError
 
-from nextrack.playlist import AlbumSource, AlbumUnreadable, Track, album_tracks, track_from_entry
+from nextrack.playlist import AlbumSource, AlbumUnreadable, Track, track_from_entry, tracks_on_album
 
 
 class SearchFailed(Exception):
-    """It is unknown whether there is an Extended Mix. The message says why."""
+    """It is unknown whether the Track has an Extended Mix. The message says why."""
+
+    def __init__(self, track: Track, reason: object) -> None:
+        super().__init__(f"Could not search for an Extended Mix of {track.label}: {reason}")
 
 
 class SongSource(AlbumSource, Protocol):
@@ -29,21 +32,29 @@ def preferred_version(source: SongSource, track: Track) -> Track:
     """
     if track.user_upload or _Title.parse(track.title).is_extended:
         return track
-    try:
-        return _from_album(source, track) or _from_search(source, track) or track
-    except (AlbumUnreadable, KeyError, YTMusicError, RequestException) as error:
-        raise SearchFailed(f"Could not search for an Extended Mix of {track.label}: {error}") from error
+    return _from_album(source, track) or _from_search(source, track) or track
 
 
 def _from_album(source: SongSource, track: Track) -> Track | None:
     if track.album_id is None:
         return None
-    return _longest_extended_mix(album_tracks(source, track.album_id), track)
+    try:
+        candidates = tracks_on_album(source, track.album_id)
+    except AlbumUnreadable as error:
+        raise SearchFailed(track, error) from error
+    return _longest_extended_mix(candidates, track)
 
 
 def _from_search(source: SongSource, track: Track) -> Track | None:
     query = f"{' '.join(track.artists)} {track.title} Extended"
-    return _longest_extended_mix(map(track_from_entry, source.search(query, filter="songs")), track)
+    try:
+        entries = source.search(query, filter="songs")
+    except KeyError:
+        # As with Playlists, the response just lacks the contents.
+        raise SearchFailed(track, "YouTube Music did not return any results.") from None
+    except (YTMusicError, RequestException) as error:
+        raise SearchFailed(track, error) from error
+    return _longest_extended_mix(map(track_from_entry, entries), track)
 
 
 def _longest_extended_mix(candidates: Iterable[Track], track: Track) -> Track | None:
@@ -74,7 +85,7 @@ def _same_artists(one: Track, other: Track) -> bool:
 
 def _artists(track: Track) -> set[str]:
     # Some names consist of nothing but punctuation.
-    return {"".join(_words(_plain(name))) or name for name in track.artists}
+    return {" ".join(_words(_normalized(name))) or name for name in track.artists}
 
 
 # Words that say nothing about which recording it is, as long as they are in the addition.
@@ -83,64 +94,81 @@ _NEUTRAL = {"extended", "mix", "version", "edit", "remix", "original", "radio"}
 
 @dataclass(frozen=True)
 class _Title:
-    """A title in the form in which it is compared: without case, accents and punctuation."""
+    """The words of a title, without case, accents, punctuation and guests ("feat. ...")."""
 
-    core: str
-    addition: frozenset[str]
-    """The words in brackets or after " - "."""
-    name: str
-    """What is left of the addition without the neutral words, such as the name of a remixer."""
+    core: tuple[str, ...]
+    addition: tuple[tuple[str, ...], ...]
+    """What is in brackets or after " - ". Each of these is a part of its own."""
 
     @classmethod
     def parse(cls, title: str) -> "_Title":
         core: list[str] = []
-        addition: list[str] = []
+        addition: list[tuple[str, ...]] = []
         depth = 0
         after_dash = False
-        for piece in re.split(r"([()\[\]])", _plain(title)):
+        for piece in re.split(r"([()\[\]]| - )", _without_guests(_normalized(title))):
             if piece in ("(", "["):
                 depth += 1
             elif piece in (")", "]"):
                 depth = max(depth - 1, 0)
+            elif piece == " - ":
+                after_dash = after_dash or not depth
             elif depth or after_dash:
-                addition += _words(_without_guests(piece))
+                addition.append(tuple(_words(piece)))
             else:
-                before, dash, after = piece.partition(" - ")
-                after_dash = bool(dash)
-                core += _words(_without_guests(before))
-                addition += _words(_without_guests(after))
-        # Joined, because punctuation may stand for a space or for nothing: "Re-Work", "Don't".
-        return cls(
-            core="".join(core),
-            addition=frozenset(addition),
-            name="".join(word for word in addition if word not in _NEUTRAL),
-        )
+                core += _words(piece)
+        return cls(tuple(core), tuple(addition))
 
     @property
     def is_extended(self) -> bool:
-        return "extended" in self.addition
+        return any("extended" in part for part in self.addition)
+
+    @property
+    def is_remix(self) -> bool:
+        return any("remix" in part for part in self.addition)
+
+    @property
+    def is_nameless_remix(self) -> bool:
+        """Whether it is a remix, but does not say whose: "Foo (Of the Night) [Remix]"."""
+        return any("remix" in part and _NEUTRAL.issuperset(part) for part in self.addition)
+
+    @property
+    def qualifier(self) -> tuple[str, ...]:
+        """What the addition says about the recording, such as who made the remix."""
+        return tuple(word for part in self.addition for word in part if word not in _NEUTRAL)
 
     def is_extended_mix_of(self, original: "_Title") -> bool:
-        is_nameless_remix = "remix" in original.addition and not original.name
         return (
             self.is_extended
             and not original.is_extended
-            and bool(self.core or self.name)
+            and bool(self.core or self.qualifier)
             and self.core == original.core
-            and self.name == original.name
-            and ("remix" in self.addition or not is_nameless_remix)
+            and self.qualifier == original.qualifier
+            and (self.is_remix or not original.is_nameless_remix)
         )
 
 
-def _plain(text: str) -> str:
-    """The text without case and accents."""
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(char for char in decomposed if not unicodedata.combining(char))
+def _normalized(text: str) -> str:
+    """The text without case, and with the usual form of characters such as full-width brackets."""
+    # Unicode would turn this one, often used as an apostrophe, into a space and an accent.
+    return unicodedata.normalize("NFKC", text.casefold().replace("\N{ACUTE ACCENT}", "'"))
 
 
-def _without_guests(text: str) -> str:
-    return re.sub(r"(^|\s)(feat\b|ft\.|featuring\b).*", "", text)
+def _without_guests(title: str) -> str:
+    return re.sub(r"(?<=[\s(\[])(feat\b|ft\.|featuring\b)((?! - )[^()\[\]])*", "", title)
+
+
+# "Don't" is one word, and so is "S.O.S.". The last two only choose how an emoji is drawn.
+_WITHIN_WORDS = dict.fromkeys(map(ord, ".'`\u2018\u2019\u02bc\ufe0e\ufe0f"))
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", text)
+    decomposed = unicodedata.normalize("NFD", text.translate(_WITHIN_WORDS))
+    # Only these are accents. In other scripts such marks make up different letters.
+    without_accents = unicodedata.normalize("NFC", re.sub("[\u0300-\u036f]", "", decomposed))
+    return "".join(" " if _separates_words(char) else char for char in without_accents).split()
+
+
+def _separates_words(char: str) -> bool:
+    """Whether it is punctuation, a space or a control character."""
+    return unicodedata.category(char)[0] in "PZC"
