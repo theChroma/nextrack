@@ -76,11 +76,7 @@ If different Tracks would get the same file name, only the first one is download
 
 ### Private Playlists
 
-A private Playlist can only be read with a login. nextrack takes it from a `browser.json`, the file in which [ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/setup/browser.html) keeps what your browser sends to YouTube Music:
-
-1. Open a private window, and log in to [YouTube Music](https://music.youtube.com) with the account that can see the Playlist. Log in to no other account in that window, and do not switch to another channel, because the downloads might not follow.
-2. Run `uvx ytmusicapi browser`, which asks for the request headers. ytmusicapi's guide linked above shows where to copy them.
-3. Close the private window without logging out. If you keep using the same session, YouTube soon replaces its cookies, and the file no longer works.
+A private Playlist can only be read with a login, which nextrack takes from a file called `browser.json`:
 
 ```
 nextrack <playlist-url> --auth browser.json
@@ -88,7 +84,40 @@ nextrack <playlist-url> --auth browser.json
 
 Both the Playlist and the audio are then fetched with this login. The searches for Extended Mixes do not use it, so they stay out of your search history. Even with a login, nextrack never changes the Playlist.
 
-**Keep the file as safe as a password:** whoever has it can use your account. nextrack sends the cookies to YouTube only, over encrypted connections, and does not store them anywhere else. They expire at some point; then make a new file.
+**Keep the file as safe as a password:** whoever has it can use your account. Do not share it, and do not put it into a synchronised folder or a Git repository. nextrack sends the cookies in it to YouTube only, over encrypted connections, and does not store them anywhere else.
+
+#### Creating the browser.json
+
+The file contains what your browser sends to YouTube Music while you are logged in. You copy that from the browser, and [ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/setup/browser.html) turns it into the file. These steps are for Firefox; for Chrome and Edge, see step 4.
+
+1. Open a private window. Press `Ctrl+Shift+E` (`Cmd+Option+E` on macOS) to open the network tools.
+2. In that window, go to [music.youtube.com](https://music.youtube.com) and log in with the account that can see the Playlist. Do not log in to a second account or switch to another channel, because the downloads might then use the wrong one.
+3. Type `browse` into the filter of the network tools, and click **Library** in YouTube Music. Look for a request with the status 200, the method POST, the domain `music.youtube.com` and a file that starts with `browse?`.
+4. Right-click the request and choose **Copy Value > Copy Request Headers**; some versions call the menu **Copy**. In Chrome and Edge, click the request instead, and copy everything under **Request Headers** on the **Headers** tab, from `accept` to the end.
+5. Open a terminal in the directory in which you want the file, and run the command for your system. It replaces a `browser.json` that is already there.
+
+   | System | Command |
+   |---|---|
+   | Windows (PowerShell) | `Get-Clipboard \| uvx ytmusicapi browser` |
+   | macOS | `pbpaste \| uvx ytmusicapi browser` |
+   | Linux (Wayland) | `wl-paste \| uvx ytmusicapi browser` |
+   | Linux (X11) | `xclip -o -selection clipboard \| uvx ytmusicapi browser` |
+
+   Do not paste the headers into the terminal instead: some terminals cut off long lines, and the file is then incomplete.
+6. The command ends by printing the whole login, which is normal. Close the terminal, and copy something else, so that the login does not stay in the clipboard.
+7. Close the private window **without logging out**. Logging out makes the file useless, and if you go on using the window, YouTube may replace the cookies.
+
+To check that the private Playlist can be read, without downloading anything, add `--dry-run`.
+
+If something does not work:
+
+| Message | What to do |
+|---|---|
+| `The following entries are missing in your headers` (from ytmusicapi) | Copy the headers again. Take the request headers, not the response headers, and a request as in step 3 |
+| `... is not a browser.json with a login` | You were not logged in when you copied the headers, or the file is incomplete. Create it again |
+| `... lacks the cookie LOGIN_INFO` | The Playlist may work, but the downloads may not use the login. Create the file again |
+| `YouTube Music did not return this Playlist` | Check the link and that you used the right account. Otherwise the login has expired: create the file again |
+| `YouTube no longer accepts the login` | The login has expired. Create the file again |
 
 ### Failures
 
