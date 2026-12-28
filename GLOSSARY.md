@@ -29,7 +29,7 @@ The picture an audio file carries. For an **Album Track** it is the square pictu
 _Avoid_: artwork, thumbnail (except in names taken from yt-dlp, such as `--no-embed-thumbnail`)
 
 **Extended Mix**:
-A longer version of a **Track** by the same artists, made for DJs, whose title differs from the Track's only by its **Extended Label**. A remix by someone else is a different recording, never an Extended Mix of the original.
+A longer version of a **Track** by the same artists, made for DJs. Its title names the same recording, apart from its **Extended Label** and details such as "Radio Edit", guest artists or "Official Video". A remix by someone else is a different recording, never an Extended Mix of the original.
 _Avoid_: long version, club version
 
 **Extended Label**:
