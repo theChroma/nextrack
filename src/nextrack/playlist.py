@@ -17,10 +17,20 @@ class PlaylistUnreadable(Exception):
     """YouTube Music did not hand out the Playlist. The message says why."""
 
 
+class AlbumUnreadable(Exception):
+    """YouTube Music did not hand out the album. The message says why."""
+
+
 class PlaylistSource(Protocol):
-    """The part of ytmusicapi that nextrack uses."""
+    """The part of ytmusicapi that reads Playlists."""
 
     def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]: ...
+
+
+class AlbumSource(Protocol):
+    """The part of ytmusicapi that reads albums."""
+
+    def get_album(self, browseId: str) -> dict[str, Any]: ...
 
 
 @dataclass(frozen=True)
@@ -59,6 +69,13 @@ class Track:
     artists: tuple[str, ...]
     greyed_out: bool = False
     """YouTube Music shows the Track but does not play it. YouTube itself may still do."""
+    album: str | None = None
+    album_id: str | None = None
+    """None for a greyed-out Track, even if the name of the album is known."""
+    artwork_url: str | None = None
+    """The square artwork of a song. Videos have none."""
+    year: int | None = None
+    """When the album was released. A Playlist does not say; see with_year()."""
 
     @property
     def label(self) -> str:
@@ -66,12 +83,39 @@ class Track:
 
 
 def track_from_entry(entry: dict[str, Any]) -> Track:
+    album = entry.get("album") or {}
     return Track(
         video_id=entry["videoId"],
         title=entry["title"],
         artists=tuple(artist["name"] for artist in entry["artists"] or ()),
         greyed_out=entry["videoId"] is None,
+        album=album.get("name"),
+        album_id=album.get("id"),
+        artwork_url=_artwork_url(entry.get("thumbnails") or []),
     )
+
+
+def _artwork_url(thumbnails: list[dict[str, Any]]) -> str | None:
+    """Entries only link to small versions of the artwork, but the size is part of the link."""
+    square = [image["url"] for image in thumbnails if image["width"] == image["height"]]
+    return re.sub(r"=w\d+-h\d+", "=w544-h544", square[-1]) if square else None
+
+
+def with_year(source: AlbumSource, track: Track) -> Track:
+    """Look up when the Track's album was released.
+
+    Raises AlbumUnreadable.
+    """
+    if track.album_id is None:
+        return track
+    try:
+        year = source.get_album(track.album_id).get("year")
+    except KeyError:
+        # As with Playlists, the response just lacks the contents.
+        raise AlbumUnreadable("YouTube Music did not return the album.") from None
+    except (YTMusicError, RequestException) as error:
+        raise AlbumUnreadable(str(error)) from error
+    return replace(track, year=int(year) if year else None)
 
 
 @dataclass(frozen=True)

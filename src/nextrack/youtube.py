@@ -1,23 +1,36 @@
 """YouTube, accessed through yt-dlp."""
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from deno import find_deno_bin
 from yt_dlp import YoutubeDL
+from yt_dlp.networking.exceptions import RequestError
 from yt_dlp.utils import DownloadError
 
-from nextrack.audio import DownloadFailed
-from nextrack.filenames import EXTENSION
-from nextrack.playlist import PlaylistUnreadable, Video
+from nextrack.audio import Audio, AudioSettings, DownloadFailed
+from nextrack.conversion import finish_audio
+from nextrack.loggers import Silence, WarningsOnly
+from nextrack.playlist import PlaylistUnreadable, Track, Video
+
+_BEST = "bestaudio/best"
+
+# Audio that can be copied into the format is better than any that has to be re-encoded.
+_COPYABLE = {
+    "aac": "bestaudio[acodec^=mp4a]",
+    "m4a": "bestaudio[acodec^=mp4a]",
+    "opus": "bestaudio[acodec=opus]",
+    "vorbis": "bestaudio[acodec=vorbis]",
+}
 
 
 class YouTube:
     """An AudioSource and VideoListing that uses yt-dlp."""
 
     def list_videos(self, playlist_id: str) -> list[Video]:
-        options = {"extract_flat": True, "logger": _Silence(), "color": "never"}
+        options = {"extract_flat": True, "logger": Silence(), "color": "never"}
         try:
             with YoutubeDL(options) as ytdl:
                 info = ytdl.extract_info(
@@ -28,50 +41,75 @@ class YouTube:
             raise PlaylistUnreadable(f"Could not read the Playlist: {_reason(error)}") from error
         return [Video(entry["id"], entry["title"], entry.get("channel")) for entry in entries]
 
-    def fetch(self, video_id: str, directory: Path) -> Path:
+    def best_format(self, video_id: str) -> str:
+        # Silent because fetch() gives the same warnings again.
+        with YoutubeDL(_options(format=_BEST, logger=Silence())) as ytdl:
+            codec = _extract(ytdl, video_id, download=False).get("acodec") or ""
+        return codec if codec in ("opus", "vorbis") else "m4a"
+
+    def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
         """Shows the progress if someone is watching."""
-        options = {
-            "format": f"bestaudio[ext={EXTENSION}]/bestaudio/best",
-            "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": EXTENSION}],
-            "paths": {"home": str(directory)},
-            "outtmpl": "%(id)s.%(ext)s",
-            # Installed along with nextrack, but not on the PATH.
-            "js_runtimes": {"deno": {"path": find_deno_bin()}},
-            # The defaults of the yt-dlp command. As a library it would not retry at all.
-            "retries": 10,
-            "fragment_retries": 10,
-            "logger": _WarningsOnly(),
-            "progress_hooks": [_show_progress] if sys.stdout.isatty() else [],
-            "color": "never",
-        }
-        try:
-            with YoutubeDL(options) as ytdl:
-                info = ytdl.extract_info(f"https://www.youtube.com/watch?v={video_id}")
-        except DownloadError as error:
-            raise DownloadFailed(_reason(error)) from error
-        return Path(info["requested_downloads"][0]["filepath"])
+        assert track.video_id is not None
+        options = _options(
+            format="/".join(filter(None, (_COPYABLE.get(settings.format), _BEST))),
+            paths={"home": str(directory)},
+            outtmpl="%(id)s.%(ext)s",
+            writethumbnail=settings.embed_thumbnail and not track.artwork_url,
+            progress_hooks=[_show_progress] if sys.stdout.isatty() else [],
+        )
+        with YoutubeDL(options) as ytdl:
+            info = _extract(ytdl, track.video_id, download=True)
+            cover = None
+            if settings.embed_thumbnail:
+                cover = _artwork(ytdl, track, directory) or _thumbnail(info)
+        if track.year is None:
+            track = replace(track, year=info.get("release_year"))
+        return finish_audio(
+            Path(info["requested_downloads"][0]["filepath"]), track, settings, cover
+        )
+
+
+def _options(**options: Any) -> dict[str, Any]:
+    return {
+        # Installed along with nextrack, but not on the PATH.
+        "js_runtimes": {"deno": {"path": find_deno_bin()}},
+        # The defaults of the yt-dlp command. As a library it would not retry at all.
+        "retries": 10,
+        "fragment_retries": 10,
+        "logger": WarningsOnly(),
+        "color": "never",
+        **options,
+    }
+
+
+def _extract(ytdl: YoutubeDL, video_id: str, *, download: bool) -> dict[str, Any]:
+    try:
+        url = f"https://www.youtube.com/watch?v={video_id}"
+        return dict(ytdl.extract_info(url, download=download))
+    except DownloadError as error:
+        raise DownloadFailed(_reason(error)) from error
+
+
+def _artwork(ytdl: YoutubeDL, track: Track, directory: Path) -> Path | None:
+    if track.artwork_url is None:
+        return None
+    file = directory / "artwork.jpg"
+    try:
+        file.write_bytes(ytdl.urlopen(track.artwork_url).read())
+    except RequestError as error:
+        print(f"Warning: No cover for {track.label}: {error}", file=sys.stderr)
+        return None
+    return file
+
+
+def _thumbnail(info: dict[str, Any]) -> Path | None:
+    """The image of the video that yt-dlp saved, if any."""
+    files = [image["filepath"] for image in info.get("thumbnails") or () if "filepath" in image]
+    return Path(files[-1]) if files else None
 
 
 def _reason(error: DownloadError) -> str:
     return str(error).removeprefix("ERROR: ")
-
-
-class _Silence:
-    """Keeps yt-dlp from printing. Errors arrive as exceptions anyway."""
-
-    def debug(self, message: str) -> None:
-        pass
-
-    def warning(self, message: str) -> None:
-        pass
-
-    def error(self, message: str) -> None:
-        pass
-
-
-class _WarningsOnly(_Silence):
-    def warning(self, message: str) -> None:
-        print(f"Warning: {message}", file=sys.stderr)
 
 
 def _show_progress(progress: dict[str, Any]) -> None:

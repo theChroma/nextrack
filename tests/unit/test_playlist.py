@@ -1,14 +1,17 @@
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from nextrack.playlist import (
+    AlbumUnreadable,
     InvalidPlaylistUrl,
     Track,
     Video,
     playlist_id_from_url,
     read_playlist,
     track_from_entry,
+    with_year,
 )
 
 
@@ -62,6 +65,72 @@ def test_track_without_artists_is_labelled_with_its_title() -> None:
     track = track_from_entry({"videoId": "id", "title": "Somebody", "artists": None})
 
     assert track.label == "Somebody"
+
+
+ARTWORK = "https://yt3.googleusercontent.com/pg_yQg_ytsxaooql68x"
+
+
+def test_song_keeps_its_album_and_gets_the_artwork_in_a_useful_size() -> None:
+    # Recorded from YouTube Music, where no entry has anything bigger than this.
+    song = entry("0RlxUPQgAIM", "Sientela (Radio Edit)", "David Novacek") | {
+        "album": {"name": "Sientela", "id": "MPREb_KBkpsYpuOTc"},
+        "thumbnails": [
+            {"url": f"{ARTWORK}=w60-h60-l90-rj", "width": 60, "height": 60},
+            {"url": f"{ARTWORK}=w120-h120-l90-rj", "width": 120, "height": 120},
+        ],
+    }
+
+    track = track_from_entry(song)
+
+    assert (track.album, track.album_id) == ("Sientela", "MPREb_KBkpsYpuOTc")
+    assert track.artwork_url == f"{ARTWORK}=w544-h544-l90-rj"
+
+
+def test_video_has_neither_album_nor_artwork() -> None:
+    video = entry("dQw4w9WgXcQ", "Never Gonna Give You Up", "Rick Astley") | {
+        "album": None,
+        "thumbnails": [
+            {"url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", "width": 400, "height": 225}
+        ],
+    }
+
+    track = track_from_entry(video)
+
+    assert (track.album, track.album_id, track.artwork_url) == (None, None, None)
+
+
+class Albums:
+    """Answers like ytmusicapi for a single album."""
+
+    def __init__(self, **album: Any) -> None:
+        self.album = album
+
+    def get_album(self, browseId: str) -> dict[str, Any]:
+        if browseId != "MPREb_KBkpsYpuOTc":
+            raise KeyError("Unable to find 'contents' using path [...]")
+        return self.album
+
+
+SONG = Track("id", "Sientela", ("David Novacek",), album="Sientela", album_id="MPREb_KBkpsYpuOTc")
+
+
+def test_year_of_a_song_is_that_of_its_album() -> None:
+    assert with_year(Albums(title="Sientela", year="2024"), SONG).year == 2024
+
+
+def test_year_stays_unknown_if_the_album_does_not_say() -> None:
+    assert with_year(Albums(title="Sientela"), SONG).year is None
+
+
+def test_track_without_an_album_has_no_year() -> None:
+    video = Track("id", "Never Gonna Give You Up", ("Rick Astley",))
+
+    assert with_year(Albums(year="2024"), video) == video
+
+
+def test_unreadable_album_is_reported() -> None:
+    with pytest.raises(AlbumUnreadable):
+        with_year(Albums(year="2024"), replace(SONG, album_id="MPREb_other"))
 
 
 def entry(video_id: str | None, title: str, artist: str = "Artist") -> dict[str, Any]:

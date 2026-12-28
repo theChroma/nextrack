@@ -1,8 +1,40 @@
 """Saving the audio of a video as a file."""
 
 import tempfile
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
+
+from nextrack.playlist import Track
+
+EXTENSIONS = {
+    "aac": "m4a",
+    "alac": "m4a",
+    "flac": "flac",
+    "m4a": "m4a",
+    "mp3": "mp3",
+    "opus": "opus",
+    "vorbis": "ogg",
+    "wav": "wav",
+}
+"""The formats audio can be saved in, and the file extension of each."""
+
+
+@dataclass(frozen=True)
+class AudioSettings:
+    format: str = "m4a"
+    """One of EXTENSIONS."""
+    quality: str = "0"
+    """0 (best) to 10, or a bitrate such as 320K. Only matters if the audio is re-encoded."""
+    embed_metadata: bool = True
+    embed_thumbnail: bool = True
+
+
+@dataclass(frozen=True)
+class Audio:
+    file: Path
+    copied: bool = False
+    """Taken over unchanged rather than re-encoded, so that the quality setting had no effect."""
 
 
 class DownloadFailed(Exception):
@@ -10,21 +42,31 @@ class DownloadFailed(Exception):
 
 
 class AudioSource(Protocol):
-    def fetch(self, video_id: str, directory: Path) -> Path:
-        """Put the audio of the video into the directory and return the file.
+    def best_format(self, video_id: str) -> str:
+        """The format in which the best audio of the video can be saved without re-encoding.
+
+        Raises DownloadFailed.
+        """
+
+    def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
+        """Put the finished audio of the Track's video into the directory.
 
         Raises DownloadFailed.
         """
 
 
-def save_audio(source: AudioSource, video_id: str, target: Path) -> None:
+def save_audio(source: AudioSource, track: Track, settings: AudioSettings, target: Path) -> Audio:
     """Download into the target file, without touching any file that is already there.
 
     yt-dlp overwrites and deletes intermediate files next to its output, so it works in a
-    directory of its own. That lies beside the target, so the final step is a plain rename.
+    directory of its own. That lies as close to the target as possible, so that the final step
+    is a plain rename, and missing directories are only created for a file to put there.
     """
-    with tempfile.TemporaryDirectory(prefix=".nextrack-", dir=target.parent) as directory:
-        audio = source.fetch(video_id, Path(directory))
+    existing = next(parent for parent in target.absolute().parents if parent.is_dir())
+    with tempfile.TemporaryDirectory(prefix=".nextrack-", dir=existing) as directory:
+        audio = source.fetch(track, settings, Path(directory))
+        target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             raise FileExistsError(target)
-        audio.rename(target)
+        audio.file.rename(target)
+    return replace(audio, file=target)

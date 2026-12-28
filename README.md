@@ -1,6 +1,6 @@
 # nextrack
 
-Downloads the Tracks of a public or unlisted YouTube Music Playlist as `m4a` files, without a login. The Playlist itself is never changed.
+Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio files with tags and a cover, without a login. The Playlist itself is never changed.
 
 ## Install
 
@@ -13,12 +13,35 @@ uv tool install git+https://github.com/theChroma/nextrack
 ## Use
 
 ```
-nextrack <playlist-url> [-o DIR]
+nextrack <playlist-url> [options]
 ```
 
-Put the URL in quotes if it contains an `&`. Files are named `Artist 1, Artist 2 - Title.m4a` and go to the current directory unless you pass `-o`. A Track whose file already exists is skipped.
+Put the URL in quotes if it contains an `&`. A Track whose file already exists is skipped.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `-o`, `--output` | current directory | Target directory |
+| `--format` | `m4a` | `best`, `aac`, `alac`, `flac`, `m4a`, `mp3`, `opus`, `vorbis` or `wav`. `best` keeps whatever YouTube has |
+| `--audio-quality` | `0` | `0` (best) to `10`, or a bitrate such as `320K`. Has no effect on lossless formats and on audio that is copied unchanged, as is usual for `m4a`, `aac`, `opus` and `best` |
+| `--filename-template` | `Artist 1, Artist 2 - Title` | File name in [yt-dlp's template syntax](https://github.com/yt-dlp/yt-dlp#output-template), see below |
+| `--no-embed-metadata` | tags on | Leave out title, artists, album and year |
+| `--no-embed-thumbnail` | cover on | Leave out the cover |
+
+YouTube only knows the album and year of songs, so videos go without. `wav` files cannot carry a cover.
+
+### File names
+
+A template may contain directories, and the extension is added if it is missing:
+
+```
+nextrack <playlist-url> --filename-template "%(artist)s/%(release_year|Unknown)s - %(title)s"
+```
+
+These fields are known: `id`, `title`, `artist` (all of them, separated by commas), `artists` (a list, so that `%(artists.0)s` is the first one), `album`, `release_year` and `ext`. Any other field, and one that a Track lacks, comes out as `NA`, or as the text after the `|`. Characters that Windows forbids are replaced. File systems allow 255 bytes per name; `%(title).200B` shortens a title to 200.
 
 ## Develop
+
+The tests need ffmpeg as well.
 
 ```
 uv run pytest           # offline tests

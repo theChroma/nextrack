@@ -2,26 +2,36 @@
 
 import argparse
 import io
+import re
 import shutil
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
 
 from ytmusicapi import YTMusic
 
-from nextrack.audio import AudioSource, DownloadFailed, save_audio
-from nextrack.filenames import file_name
+from nextrack.audio import EXTENSIONS, AudioSettings, AudioSource, DownloadFailed, save_audio
+from nextrack.filenames import InvalidTemplate, check_template, file_name
 from nextrack.playlist import (
+    AlbumSource,
+    AlbumUnreadable,
     InvalidPlaylistUrl,
     Playlist,
     PlaylistSource,
     PlaylistUnreadable,
+    Track,
     VideoListing,
     playlist_id_from_url,
     read_playlist,
+    with_year,
 )
 from nextrack.youtube import YouTube
+
+
+class YouTubeMusicSource(PlaylistSource, AlbumSource, Protocol):
+    pass
 
 
 class YouTubeSource(AudioSource, VideoListing, Protocol):
@@ -31,7 +41,7 @@ class YouTubeSource(AudioSource, VideoListing, Protocol):
 def main(
     argv: Sequence[str] | None = None,
     *,
-    youtube_music: PlaylistSource | None = None,
+    youtube_music: YouTubeMusicSource | None = None,
     youtube: YouTubeSource | None = None,
 ) -> int:
     for stream in (sys.stdout, sys.stderr):
@@ -53,11 +63,12 @@ def main(
                 "and make sure it is on your PATH."
             )
 
+    youtube_music = youtube_music or YTMusic()
     youtube = youtube or YouTube()
     try:
-        playlist = read_playlist(youtube_music or YTMusic(), youtube, playlist_id)
+        playlist = read_playlist(youtube_music, youtube, playlist_id)
         args.output.mkdir(parents=True, exist_ok=True)
-        return _download(playlist, args.output, youtube)
+        return _download(playlist, args, youtube_music, youtube)
     except PlaylistUnreadable as error:
         return _fail(str(error))
     except OSError as error:
@@ -81,28 +92,89 @@ def _parser() -> argparse.ArgumentParser:
         default=Path(),
         help="target directory (default: current directory)",
     )
+    parser.add_argument(
+        "--format",
+        choices=("best", *EXTENSIONS),
+        default="m4a",
+        help="audio format; best keeps whatever YouTube has (default: m4a)",
+    )
+    parser.add_argument(
+        "--audio-quality",
+        metavar="QUALITY",
+        type=_audio_quality,
+        help="0 (best) to 10, or a bitrate such as 320K. "
+        "Has no effect on lossless formats and on audio that is copied unchanged (default: 0)",
+    )
+    parser.add_argument(
+        "--filename-template",
+        metavar="TEMPLATE",
+        type=_filename_template,
+        help="file name in yt-dlp's template syntax, for example "
+        '"%%(artist)s/%%(title)s.%%(ext)s". Knows id, title, artist, artists, album, '
+        "release_year and ext (default: Artist 1, Artist 2 - Title)",
+    )
+    parser.add_argument(
+        "--no-embed-metadata",
+        dest="embed_metadata",
+        action="store_false",
+        help="leave out the tags: title, artists, album and year",
+    )
+    parser.add_argument(
+        "--no-embed-thumbnail",
+        dest="embed_thumbnail",
+        action="store_false",
+        help="leave out the cover",
+    )
     return parser
 
 
-def _download(playlist: Playlist, directory: Path, youtube: AudioSource) -> int:
+def _audio_quality(text: str) -> str:
+    match = re.fullmatch(r"(\d+)([kK]?)", text)
+    if not match or (match[2] and int(match[1]) <= 10):
+        raise argparse.ArgumentTypeError("must be 0 (best) to 10, or a bitrate such as 320K")
+    return text
+
+
+def _filename_template(text: str) -> str:
+    try:
+        check_template(text)
+    except InvalidTemplate as error:
+        raise argparse.ArgumentTypeError(f"not a yt-dlp template: {error}") from None
+    return text
+
+
+def _download(
+    playlist: Playlist,
+    args: argparse.Namespace,
+    youtube_music: AlbumSource,
+    youtube: AudioSource,
+) -> int:
+    settings = AudioSettings(
+        args.format, args.audio_quality or "0", args.embed_metadata, args.embed_thumbnail
+    )
+    mention_quality = args.audio_quality is not None
+    year_in_name = "release_year" in (args.filename_template or "")
     total = len(playlist.tracks)
     print(f"{playlist.title}: {total} Tracks")
     downloaded = skipped = unavailable = 0
     for number, track in enumerate(playlist.tracks, start=1):
         position = f"[{number}/{total}]"
-        name = file_name(track)
-        target = directory / name
-        if target.exists():
-            print(f"{position} Already exists, skipped: {name}")
-            skipped += 1
-            continue
-        if track.video_id is None:
-            print(f"{position} Not available: {track.label}")
-            unavailable += 1
-            continue
-        print(f"{position} Downloading: {name}", flush=True)
         try:
-            save_audio(youtube, track.video_id, target)
+            if args.format == "best":
+                settings = replace(settings, format=youtube.best_format(_video_id(track)))
+            if year_in_name:
+                track = _dated(youtube_music, track)
+            name = file_name(track, EXTENSIONS[settings.format], args.filename_template)
+            target = args.output / name
+            if target.exists():
+                print(f"{position} Already exists, skipped: {name}")
+                skipped += 1
+                continue
+            _video_id(track)
+            print(f"{position} Downloading: {name}", flush=True)
+            if settings.embed_metadata and not year_in_name:
+                track = _dated(youtube_music, track)
+            audio = save_audio(youtube, track, settings, target)
         except DownloadFailed as error:
             if not track.greyed_out:
                 return _fail(f"Download failed: {error}")
@@ -110,8 +182,28 @@ def _download(playlist: Playlist, directory: Path, youtube: AudioSource) -> int:
             unavailable += 1
         else:
             downloaded += 1
+            if mention_quality and audio.copied:
+                print(
+                    "Note: --audio-quality has no effect on audio that is copied unchanged, "
+                    "as for this Track."
+                )
+                mention_quality = False
     print(f"Done: {downloaded} downloaded, {skipped} already there, {unavailable} not available")
     return 1 if unavailable else 0
+
+
+def _video_id(track: Track) -> str:
+    if track.video_id is None:
+        raise DownloadFailed("YouTube does not play it either")
+    return track.video_id
+
+
+def _dated(youtube_music: AlbumSource, track: Track) -> Track:
+    try:
+        return with_year(youtube_music, track)
+    except AlbumUnreadable as error:
+        print(f"Warning: No year for {track.label}: {error}", file=sys.stderr)
+        return track
 
 
 def _fail(message: str) -> int:

@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from nextrack.audio import DownloadFailed
+from nextrack.audio import EXTENSIONS, Audio, AudioSettings, DownloadFailed
 from nextrack.cli import main
-from nextrack.playlist import Video
+from nextrack.playlist import Track, Video
 
 URL = "https://music.youtube.com/playlist?list=PLUhmFMjOHcoOWjB2Mc46Y48nd26g2KgUb"
 
@@ -22,10 +22,12 @@ GREYED_OUT = "Kevin McKay, Giovi - No Scrubs.m4a"
 
 
 class FakeYouTubeMusic:
-    """Answers like ytmusicapi, with entries recorded from a real public Playlist."""
+    """Answers like ytmusicapi, with recordings of a real public Playlist and the album of its song."""
 
     def __init__(self) -> None:
-        self.playlist = json.loads((Path(__file__).parent / "data/playlist.json").read_text("utf-8"))
+        data = Path(__file__).parent / "data"
+        self.playlist = json.loads((data / "playlist.json").read_text("utf-8"))
+        self.album = json.loads((data / "album.json").read_text("utf-8"))
 
     def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]:
         if playlistId != self.playlist["id"]:
@@ -33,22 +35,37 @@ class FakeYouTubeMusic:
             raise KeyError("Unable to find 'contents' using path [...]")
         return {**self.playlist, "tracks": self.playlist["tracks"][:limit]}
 
+    def get_album(self, browseId: str) -> dict[str, Any]:
+        if browseId != self.album["id"]:
+            raise KeyError("Unable to find 'contents' using path [...]")
+        return dict(self.album)
+
 
 class FakeYouTube:
-    """Knows the video of the entry that YouTube Music shows greyed out."""
+    """Knows the video of the entry that YouTube Music shows greyed out.
+
+    Has the audio of the music video as AAC only, and that of the others as Opus as well.
+    """
 
     def __init__(self, broken: str | None = None) -> None:
         self.broken = broken
+        self.fetched: list[tuple[Track, AudioSettings]] = []
 
     def list_videos(self, playlist_id: str) -> list[Video]:
         return [Video("greyed-out", "No Scrubs", "Kevin McKay")]
 
-    def fetch(self, video_id: str, directory: Path) -> Path:
+    def best_format(self, video_id: str) -> str:
         if video_id == self.broken:
             raise DownloadFailed("HTTP Error 403: Forbidden")
-        file = directory / f"{video_id}.m4a"
-        file.write_text(f"audio of {video_id}")
-        return file
+        return "m4a" if video_id == "cS-kmwDhBAQ" else "opus"
+
+    def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
+        if track.video_id == self.broken:
+            raise DownloadFailed("HTTP Error 403: Forbidden")
+        self.fetched.append((track, settings))
+        file = directory / f"{track.video_id}.{EXTENSIONS[settings.format]}"
+        file.write_text(f"audio of {track.video_id}")
+        return Audio(file, copied=settings.format in ("m4a", "opus"))
 
 
 @pytest.fixture(autouse=True)
@@ -61,12 +78,24 @@ def ffmpeg_installed(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pyte
     return programs
 
 
-def nextrack(*args: str, youtube: FakeYouTube | None = None) -> int:
-    return main(args, youtube_music=FakeYouTubeMusic(), youtube=youtube or FakeYouTube())
+def nextrack(
+    *args: str,
+    youtube: FakeYouTube | None = None,
+    youtube_music: FakeYouTubeMusic | None = None,
+) -> int:
+    return main(
+        args,
+        youtube_music=youtube_music or FakeYouTubeMusic(),
+        youtube=youtube or FakeYouTube(),
+    )
 
 
 def files_in(directory: Path) -> dict[str, str]:
-    return {file.name: file.read_text() for file in directory.iterdir()}
+    return {
+        file.relative_to(directory).as_posix(): file.read_text()
+        for file in directory.rglob("*")
+        if file.is_file()
+    }
 
 
 def test_every_track_is_downloaded_as_it_is(tmp_path: Path) -> None:
@@ -182,3 +211,182 @@ def test_titles_the_terminal_cannot_show_do_not_stop_the_run(
     main([URL, "-o", str(tmp_path)], youtube_music=youtube_music, youtube=FakeYouTube())
 
     assert SONG in files_in(tmp_path)
+
+
+def test_format_decides_on_the_extension(tmp_path: Path) -> None:
+    youtube = FakeYouTube()
+
+    nextrack(URL, "-o", str(tmp_path), "--format", "vorbis", youtube=youtube)
+
+    assert SONG.replace(".m4a", ".ogg") in files_in(tmp_path)
+    assert {settings.format for _, settings in youtube.fetched} == {"vorbis"}
+
+
+def test_best_format_is_whatever_youtube_has_of_each_track(tmp_path: Path) -> None:
+    nextrack(URL, "-o", str(tmp_path), "--format", "best")
+
+    assert set(files_in(tmp_path)) == {
+        SONG.replace(".m4a", ".opus"),
+        MUSIC_VIDEO,
+        USER_UPLOAD.replace(".m4a", ".opus"),
+        GREYED_OUT.replace(".m4a", ".opus"),
+    }
+
+
+def test_existing_file_is_kept_with_the_best_format_too(tmp_path: Path) -> None:
+    (tmp_path / MUSIC_VIDEO).write_text("mine")
+    (tmp_path / SONG).write_text("another format")
+
+    nextrack(URL, "-o", str(tmp_path), "--format", "best")
+
+    files = files_in(tmp_path)
+    assert files[MUSIC_VIDEO] == "mine"
+    assert files[SONG.replace(".m4a", ".opus")] == "audio of 0RlxUPQgAIM"
+
+
+def test_unavailable_track_does_not_stop_a_run_with_the_best_format(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube = FakeYouTube(broken="greyed-out")
+
+    nextrack(URL, "-o", str(tmp_path), "--format", "best", youtube=youtube)
+
+    output = capsys.readouterr().out
+    assert "[4/4] Not available: Kevin McKay, Giovi - No Scrubs" in output
+    assert "3 downloaded, 0 already there, 1 not available" in output
+
+
+@pytest.mark.parametrize("quality", ["0", "5", "10", "320K", "192k", "128"])
+def test_quality_may_be_a_level_or_a_bitrate(quality: str, tmp_path: Path) -> None:
+    youtube = FakeYouTube()
+
+    nextrack(URL, "-o", str(tmp_path), "--format", "mp3", "--audio-quality", quality, youtube=youtube)
+
+    assert {settings.quality for _, settings in youtube.fetched} == {quality}
+
+
+def test_best_quality_is_the_default(tmp_path: Path) -> None:
+    youtube = FakeYouTube()
+
+    nextrack(URL, "-o", str(tmp_path), youtube=youtube)
+
+    assert {settings.quality for _, settings in youtube.fetched} == {"0"}
+
+
+QUALITY_IGNORED = "--audio-quality has no effect"
+
+
+def test_quality_without_effect_is_mentioned_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    nextrack(URL, "-o", str(tmp_path), "--audio-quality", "320K")
+
+    assert capsys.readouterr().out.count(QUALITY_IGNORED) == 1
+
+
+@pytest.mark.parametrize("options", [[], ["--format", "mp3", "--audio-quality", "320K"]])
+def test_quality_is_not_mentioned_if_it_was_not_given_or_had_an_effect(
+    options: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    nextrack(URL, "-o", str(tmp_path), *options)
+
+    assert QUALITY_IGNORED not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("--format", "aiff"),
+        ("--audio-quality", "good"),
+        ("--audio-quality", "-1"),
+        ("--audio-quality", "5K"),
+        ("--audio-quality", ""),
+        ("--filename-template", "%(title"),
+        ("--filename-template", ""),
+    ],
+)
+def test_unusable_value_is_a_usage_error(
+    option: str, value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        nextrack(URL, f"{option}={value}")
+
+    assert exit_info.value.code == 2
+    assert option in capsys.readouterr().err
+
+
+def test_template_may_sort_the_files_into_directories(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    template = "%(artists.0)s/%(title)s.%(ext)s"
+    (tmp_path / "FISHER").mkdir()
+    (tmp_path / "FISHER" / "Somebody.m4a").write_text("mine")
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), "--filename-template", template)
+
+    assert exit_code == 0
+    assert files_in(tmp_path) == {
+        "David Novacek/Sientela (Radio Edit).m4a": "audio of 0RlxUPQgAIM",
+        "FISHER/Somebody.m4a": "mine",
+        "Cr2 Records/Matt Sassari - Give It to Me - Full Vocal Mix.m4a": "audio of rapOi7-_CHE",
+        "Kevin McKay/No Scrubs.m4a": "audio of greyed-out",
+    }
+
+
+def test_template_may_contain_the_year_of_the_album(tmp_path: Path) -> None:
+    template = "%(release_year|Unknown)s/%(id)s.%(ext)s"
+
+    nextrack(URL, "-o", str(tmp_path), "--filename-template", template)
+
+    assert {"2024/0RlxUPQgAIM.m4a", "Unknown/cS-kmwDhBAQ.m4a"} <= set(files_in(tmp_path))
+
+
+def test_everything_known_about_a_track_is_there_for_the_tags(tmp_path: Path) -> None:
+    youtube = FakeYouTube()
+
+    nextrack(URL, "-o", str(tmp_path), youtube=youtube)
+
+    song = youtube.fetched[0][0]
+    assert (song.title, song.artists) == ("Sientela (Radio Edit)", ("David Novacek", "George Cooper"))
+    assert (song.album, song.year) == ("Sientela", 2024)
+
+
+def test_tags_and_cover_are_on_unless_switched_off(tmp_path: Path) -> None:
+    def embedded(*options: str) -> tuple[bool, bool]:
+        youtube = FakeYouTube()
+        nextrack(URL, "-o", str(tmp_path / "-".join(["files", *options])), *options, youtube=youtube)
+        settings = youtube.fetched[0][1]
+        return settings.embed_metadata, settings.embed_thumbnail
+
+    assert embedded() == (True, True)
+    assert embedded("--no-embed-metadata") == (False, True)
+    assert embedded("--no-embed-thumbnail") == (True, False)
+
+
+def test_track_whose_album_cannot_be_read_is_downloaded_without_the_year(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = FakeYouTubeMusic()
+    youtube_music.album["id"] = "another"
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=youtube_music)
+
+    assert exit_code == 0
+    assert SONG in files_in(tmp_path)
+    assert "No year for David Novacek, George Cooper - Sientela (Radio Edit)" in capsys.readouterr().err
+
+
+def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        nextrack("--help")
+
+    help_text = capsys.readouterr().out
+    assert exit_info.value.code == 0
+    for option in (
+        "--format",
+        "--audio-quality",
+        "--filename-template",
+        "--no-embed-metadata",
+        "--no-embed-thumbnail",
+    ):
+        assert option in help_text

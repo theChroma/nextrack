@@ -3,11 +3,14 @@
 import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
+from ytmusicapi import YTMusic
 
-from nextrack.audio import save_audio
+from nextrack.audio import Audio, AudioSettings, save_audio
 from nextrack.cli import main
+from nextrack.playlist import Track, playlist_id_from_url, read_playlist, with_year
 from nextrack.youtube import YouTube
 
 pytestmark = pytest.mark.live
@@ -16,22 +19,22 @@ pytestmark = pytest.mark.live
 PLAYLIST = "https://music.youtube.com/playlist?list=PLEW2iCNjCBHM"
 
 
-def codec(file: Path) -> str:
-    probe = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(file)],
+def probe(file: Path) -> dict[str, Any]:
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(file)],
         capture_output=True,
         check=True,
     )
-    return " ".join(stream["codec_name"] for stream in json.loads(probe.stdout)["streams"])
+    return dict(json.loads(result.stdout))
 
 
 class EmptyFiles(YouTube):
     """Stands in for the download, so that the test does not fetch hours of audio."""
 
-    def fetch(self, video_id: str, directory: Path) -> Path:
-        file = directory / video_id
+    def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
+        file = directory / f"{track.video_id}"
         file.touch()
-        return file
+        return Audio(file)
 
 
 def test_real_playlist_is_read_without_a_login(tmp_path: Path) -> None:
@@ -55,17 +58,73 @@ def test_uploads_that_only_youtube_plays_are_found(
 
 
 @pytest.mark.parametrize(
-    "video_id",
+    ("position", "expected_tags", "square_cover"),
     [
-        pytest.param("0RlxUPQgAIM", id="song"),
-        pytest.param("dQw4w9WgXcQ", id="official music video"),
-        pytest.param("jNQXAC9IVRw", id="user upload"),
+        pytest.param(
+            0,
+            {
+                "title": "Sientela (Radio Edit)",
+                "artist": "David Novacek, George Cooper",
+                "album": "Sientela",
+                "date": "2024",
+            },
+            True,
+            id="song",
+        ),
+        pytest.param(
+            1,
+            {"title": "Never Gonna Give You Up", "artist": "Rick Astley"},
+            False,
+            id="official music video",
+        ),
+        pytest.param(
+            2, {"title": "Elektrochemie LK - Schall", "artist": "Mewto"}, False, id="user upload"
+        ),
     ],
 )
-def test_audio_is_downloaded_without_a_login(video_id: str, tmp_path: Path) -> None:
-    save_audio(YouTube(), video_id, tmp_path / "audio.m4a")
+def test_audio_is_downloaded_with_tags_and_cover(
+    position: int, expected_tags: dict[str, str], square_cover: bool, tmp_path: Path
+) -> None:
+    youtube, youtube_music = YouTube(), YTMusic()
+    playlist = read_playlist(youtube_music, youtube, playlist_id_from_url(PLAYLIST))
+    track = with_year(youtube_music, playlist.tracks[position])
 
-    assert codec(tmp_path / "audio.m4a") == "aac"
+    audio = save_audio(youtube, track, AudioSettings(), tmp_path / "audio.m4a")
+
+    found = probe(audio.file)
+    sound, cover = found["streams"]
+    tags = found["format"]["tags"]
+    assert sound["codec_name"] == "aac"
+    assert audio.copied
+    assert {key: tags.get(key) for key in ("title", "artist", "album", "date")} == {
+        "album": None,
+        "date": None,
+        **expected_tags,
+    }
+    assert (cover["width"] == cover["height"]) is square_cover
+
+
+SHORT_VIDEO = Track("jNQXAC9IVRw", "Me at the zoo", ("jawed",))
+
+
+@pytest.mark.parametrize(
+    ("format", "codec", "copied"), [("mp3", "mp3", False), ("opus", "opus", True)]
+)
+def test_other_formats_are_made_from_what_youtube_has(
+    format: str, codec: str, copied: bool, tmp_path: Path
+) -> None:
+    audio = save_audio(YouTube(), SHORT_VIDEO, AudioSettings(format), tmp_path / "audio")
+
+    assert probe(audio.file)["streams"][0]["codec_name"] == codec
+    assert audio.copied is copied
+
+
+def test_best_format_is_one_that_can_be_copied(tmp_path: Path) -> None:
+    youtube = YouTube()
+    assert SHORT_VIDEO.video_id
+    settings = AudioSettings(youtube.best_format(SHORT_VIDEO.video_id))
+
+    assert save_audio(youtube, SHORT_VIDEO, settings, tmp_path / "audio").copied
 
 
 def test_unknown_playlist_gives_a_clear_message(
