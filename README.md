@@ -4,7 +4,21 @@ Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio fil
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/) and [ffmpeg](https://ffmpeg.org/download.html); ffmpeg has to be on your `PATH`.
+Either way you need [ffmpeg](https://ffmpeg.org/download.html), and it has to be on your `PATH`.
+
+### As an executable
+
+This needs no Python. Download the file for your system from the [latest release](https://github.com/theChroma/nextrack/releases/latest): `nextrack.exe` for Windows or `nextrack` for Linux, both for x86-64 processors. On Linux, make it executable:
+
+```
+chmod +x nextrack
+```
+
+Run it from the directory it is in, as `.\nextrack.exe` on Windows and `./nextrack` on Linux, or put it in a directory on your `PATH` to run it as `nextrack` from anywhere. Windows may warn about an unknown publisher, because the executable is not signed.
+
+### With uv
+
+You need [uv](https://docs.astral.sh/uv/).
 
 ```
 uv tool install git+https://github.com/theChroma/nextrack
@@ -77,7 +91,7 @@ If different Tracks would get the same file name, only the first one is download
 
 If a search or a download fails, nextrack goes on with the next Track. At the end it lists the Tracks that failed with the reasons, shows the command to run again, and exits with code 1. If you skip the files that are already there, the second run only downloads what is missing. If the search for the Extended Mix or its download fails, you do not get the Track itself instead.
 
-YouTube changes often. If downloads keep failing, an update might help:
+YouTube changes often. If downloads keep failing, an update might help. Download the [latest release](https://github.com/theChroma/nextrack/releases/latest) again, or if you installed nextrack with uv:
 
 ```
 uv tool upgrade nextrack
@@ -93,4 +107,12 @@ The tests need ffmpeg as well.
 uv run pytest           # offline tests
 uv run pytest -m live   # tests against the real YouTube
 uv run mypy
+```
+
+### Release
+
+Pushing a tag such as `v0.1.0` builds the executables for Windows and Linux and publishes them as a GitHub Release. Started by hand, the Release workflow only builds them, for trying them out. To build the one for your own system into `dist/`:
+
+```
+uv run --managed-python --no-dev --group build pyinstaller nextrack.spec
 ```

@@ -589,6 +589,18 @@ def test_command_to_run_again_is_the_one_the_user_ran(
     assert f"nextrack {QUOTE}{URL}{QUOTE} --format opus\n" in capsys.readouterr().err
 
 
+def test_command_to_run_again_starts_the_executable_the_way_the_user_did(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "argv", ["./nextrack", URL])
+
+    main(youtube_music=BrokenSearch(), youtube=FakeYouTube())
+
+    assert f"  ./nextrack {QUOTE}{URL}{QUOTE}\n" in capsys.readouterr().err
+
+
 def test_second_run_only_downloads_what_failed(tmp_path: Path) -> None:
     nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="cS-kmwDhBAQ"))
     youtube = FakeYouTube()
@@ -625,6 +637,18 @@ def test_update_is_suggested_after_a_failed_download(
     nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="cS-kmwDhBAQ"))
 
     assert UPDATE in capsys.readouterr().err
+
+
+def test_executable_is_updated_by_a_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+
+    nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="cS-kmwDhBAQ"))
+
+    errors = capsys.readouterr().err
+    assert "https://github.com/theChroma/nextrack/releases/latest" in errors
+    assert UPDATE not in errors
 
 
 def test_update_is_not_suggested_if_no_download_failed(

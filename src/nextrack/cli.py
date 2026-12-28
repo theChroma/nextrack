@@ -420,14 +420,25 @@ class _Failures:
             print_error(f"  {message}")
         print_error(f"To try again, run:\n  {_command(argv)}")
         if self._update_might_help:
-            print_error(
-                "YouTube changes often, so an update might help:\n  uv tool upgrade nextrack"
-            )
+            print_error(f"YouTube changes often, so an update might help:\n  {_how_to_update()}")
+
+
+def _is_executable() -> bool:
+    """Whether this is the standalone executable. PyInstaller sets the attribute."""
+    return getattr(sys, "frozen", False)
+
+
+def _how_to_update() -> str:
+    if _is_executable():
+        return "https://github.com/theChroma/nextrack/releases/latest"
+    return "uv tool upgrade nextrack"
 
 
 def _command(argv: Sequence[str]) -> str:
     """What to type into a terminal to run nextrack with these arguments."""
-    return " ".join(["nextrack", *map(_quoted, argv)])
+    # The executable is often not on the PATH, so it takes the path that the user typed.
+    program = _quoted(sys.argv[0]) if _is_executable() else "nextrack"
+    return " ".join([program, *map(_quoted, argv)])
 
 
 def _quoted(argument: str) -> str:
