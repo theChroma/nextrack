@@ -114,6 +114,8 @@ uv run pytest -m live   # tests against the real YouTube
 uv run mypy
 ```
 
+The Live tests workflow runs the tests against the real YouTube every Monday. It can also be started by hand.
+
 ### Release
 
 Pushing a tag such as `v0.1.0` builds the executables for Windows and Linux and publishes them as a GitHub Release, together with the licenses. Started by hand, the Release workflow only builds them, for trying them out. To build the one for your own system into `dist/`:
