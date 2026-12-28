@@ -14,6 +14,16 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## While working on an issue
+
+Keep the issue current as you work, so it always shows the real state. Wayfinder tickets use **Claim** and **Resolve** below for their status instead.
+
+1. **Start**, before the first code change: `gh issue edit <number> --add-label in-progress --remove-label ready-for-agent`. If the label is missing, create it first: `gh label create in-progress --description "Someone is working on this" --color fbca04`.
+2. **Tick each acceptance criterion** (`- [ ]` to `- [x]`) as soon as you have verified it, not all at the end. Fetch the body fresh each time, because `gh issue edit` replaces all of it: `gh issue view <number> --json body --jq .body > <file>`, change only that checkbox, then `gh issue edit <number> --body-file <file>`.
+3. **Finish**, when every criterion is ticked and the work is on `main`: remove `in-progress` and close the issue.
+
+If you stop earlier, leave unverified criteria unticked and comment what is missing. Keep `in-progress` if only a review or merge is outstanding; otherwise swap it back to `ready-for-agent`, or just remove it if the issue needs a human first.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
