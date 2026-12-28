@@ -29,6 +29,6 @@ jobs:
         run: uv sync --locked
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      # YouTube often blocks cloud servers. "not a bot" in the output means that, not a bug.
+      # YouTube often blocks downloads by cloud servers. Those tests are skipped and listed.
       - name: Live tests
-        run: uv run --locked pytest -m live
+        run: uv run --locked pytest -m live -rs --no-fold-skipped
