@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 from collections.abc import Sequence
+from functools import cache
 from pathlib import Path
 from typing import Protocol
 
@@ -21,7 +22,6 @@ from nextrack.audio import (
 )
 from nextrack.filenames import InvalidTemplate, check_template, contains_year, file_name
 from nextrack.playlist import (
-    AlbumSource,
     AlbumUnreadable,
     InvalidPlaylistUrl,
     Playlist,
@@ -33,10 +33,11 @@ from nextrack.playlist import (
     read_playlist,
     with_year,
 )
+from nextrack.versions import SearchFailed, SongSource, preferred_version
 from nextrack.youtube import YouTube
 
 
-class YouTubeMusicSource(PlaylistSource, AlbumSource, Protocol):
+class YouTubeMusicSource(PlaylistSource, SongSource, Protocol):
     pass
 
 
@@ -54,6 +55,8 @@ class _Arguments(argparse.Namespace):
     filename_template: str | None
     embed_metadata: bool
     embed_thumbnail: bool
+    extended_search: bool
+    dry_run: bool
 
 
 def main(
@@ -81,13 +84,15 @@ def main(
                 "and make sure it is on your PATH."
             )
 
-    youtube_music = youtube_music or YTMusic()
+    youtube_music = _ReadingAlbumsOnce(youtube_music or YTMusic())
     youtube = youtube or YouTube()
     try:
         playlist = read_playlist(youtube_music, youtube, playlist_id)
+        if args.dry_run:
+            return _show_preferred_versions(playlist, args, youtube_music)
         args.output.mkdir(parents=True, exist_ok=True)
         return _download(playlist, args, youtube_music, youtube)
-    except PlaylistUnreadable as error:
+    except (PlaylistUnreadable, SearchFailed) as error:
         return _fail(str(error))
     except OSError as error:
         return _fail(f"Cannot use {args.output}: {error}")
@@ -98,7 +103,8 @@ def main(
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nextrack",
-        description="Download the audio of every Track in a YouTube Music Playlist. "
+        description="Download the audio of every Track in a YouTube Music Playlist: "
+        "of its Extended Mix if there is one, otherwise of the Track itself. "
         "The Playlist has to be public or unlisted, and is never changed.",
     )
     parser.add_argument("playlist_url", metavar="playlist-url", help="link to the Playlist")
@@ -143,6 +149,17 @@ def _parser() -> argparse.ArgumentParser:
         action="store_false",
         help="leave out the cover",
     )
+    parser.add_argument(
+        "--no-extended-search",
+        dest="extended_search",
+        action="store_false",
+        help="do not search for Extended Mixes; download each Track as it is",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="show which version of each Track would be downloaded, but download nothing",
+    )
     return parser
 
 
@@ -161,10 +178,41 @@ def _filename_template(text: str) -> str:
     return text
 
 
+class _ReadingAlbumsOnce:
+    """YouTube Music, but an album needed for both the search and the year is only read once."""
+
+    def __init__(self, source: YouTubeMusicSource) -> None:
+        self.get_playlist = source.get_playlist
+        self.search = source.search
+        self.get_album = cache(source.get_album)
+
+
+def _show_preferred_versions(
+    playlist: Playlist, args: _Arguments, youtube_music: SongSource
+) -> int:
+    total = len(playlist.tracks)
+    print(f"{playlist.title}: {total} Tracks")
+    extended = 0
+    for number, track in enumerate(playlist.tracks, start=1):
+        preferred = _preferred_version(args, youtube_music, track)
+        if preferred == track:
+            print(f"[{number}/{total}] {track.label}", flush=True)
+        else:
+            print(f"[{number}/{total}] {track.label} -> {preferred.label}", flush=True)
+            extended += 1
+    mixes = "Extended Mix" if extended == 1 else "Extended Mixes"
+    print(f"Dry run: {extended} {mixes} found, nothing downloaded")
+    return 0
+
+
+def _preferred_version(args: _Arguments, youtube_music: SongSource, track: Track) -> Track:
+    return preferred_version(youtube_music, track) if args.extended_search else track
+
+
 def _download(
     playlist: Playlist,
     args: _Arguments,
-    youtube_music: AlbumSource,
+    youtube_music: SongSource,
     youtube: AudioSource,
 ) -> int:
     mention_quality = args.audio_quality is not None
@@ -174,6 +222,7 @@ def _download(
     downloaded = skipped = unavailable = 0
     for number, track in enumerate(playlist.tracks, start=1):
         position = f"[{number}/{total}]"
+        track = _preferred_version(args, youtube_music, track)
         try:
             format = args.format
             if format == "best":
@@ -219,7 +268,7 @@ def _require_video(track: Track) -> str:
     return track.video_id
 
 
-def _with_year_if_known(youtube_music: AlbumSource, track: Track) -> Track:
+def _with_year_if_known(youtube_music: SongSource, track: Track) -> Track:
     try:
         return with_year(youtube_music, track)
     except AlbumUnreadable as error:

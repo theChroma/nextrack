@@ -9,6 +9,7 @@ from ytmusicapi import YTMusic
 from nextrack.audio import Audio, AudioSettings, save_audio
 from nextrack.cli import main
 from nextrack.playlist import Track, playlist_id_from_url, read_playlist, with_year
+from nextrack.versions import preferred_version
 from nextrack.youtube import YouTube
 
 pytestmark = pytest.mark.live
@@ -44,6 +45,26 @@ def test_uploads_that_only_youtube_plays_are_found(
 
     assert main([greyed_out, "-o", str(tmp_path)], youtube=EmptyFiles()) == 0
     assert "2 downloaded" in capsys.readouterr().out
+
+
+def test_extended_mix_is_found_in_the_album() -> None:
+    artists = ("Ben Böhmer", "Nils Hoffmann", "Malou")
+    track = Track("fqjNAQdJz_E", "Breathing", artists, album_id="MPREb_PL1r4rpSn1I", duration=223)
+
+    preferred = preferred_version(YTMusic(), track)
+
+    assert preferred.title == "Breathing (Extended Mix)"
+    # Only albums tell the year.
+    assert (preferred.album, preferred.year) == ("Breathing", 2019)
+
+
+def test_extended_mix_is_found_by_the_search() -> None:
+    track = Track(None, "No Scrubs", ("Kevin McKay", "Giovi"), greyed_out=True, duration=128)
+
+    preferred = preferred_version(YTMusic(), track)
+
+    assert preferred.title == "No Scrubs (Extended Mix)"
+    assert (preferred.album, preferred.greyed_out) == ("No Scrubs", False)
 
 
 @pytest.mark.parametrize(

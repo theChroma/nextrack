@@ -235,3 +235,22 @@ def test_channel_name_is_used_where_youtube_music_reports_null() -> None:
     found = tracks([entry("a", "Foo", "null")], [Video("a", "Foo", "DJ Chris da Bull")])
 
     assert found == (Track("a", "Foo", ("DJ Chris da Bull",)),)
+
+
+@pytest.mark.parametrize(
+    ("video_type", "is_upload"),
+    [
+        ("MUSIC_VIDEO_TYPE_UGC", True),
+        ("MUSIC_VIDEO_TYPE_ATV", False),
+        ("MUSIC_VIDEO_TYPE_OMV", False),
+        ("MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC", False),
+        # Greyed-out Tracks have no type, whatever they are.
+        (None, False),
+    ],
+)
+def test_only_videos_of_ordinary_users_count_as_uploads(
+    video_type: str | None, is_upload: bool
+) -> None:
+    track = track_from_entry(entry("a", "Foo") | {"videoType": video_type})
+
+    assert track.user_upload is is_upload

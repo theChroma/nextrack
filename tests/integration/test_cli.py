@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from ytmusicapi.exceptions import YTMusicServerError
 
 from nextrack.audio import EXTENSIONS, Audio, AudioSettings, ConversionFailed, DownloadFailed
 from nextrack.cli import main
@@ -19,15 +20,21 @@ SONG = "David Novacek, George Cooper - Sientela (Radio Edit).m4a"
 MUSIC_VIDEO = "FISHER, Gotye, Chris Lake - Somebody.m4a"
 USER_UPLOAD = "Cr2 Records - Matt Sassari - Give It to Me - Full Vocal Mix.m4a"
 GREYED_OUT = "Kevin McKay, Giovi - No Scrubs.m4a"
+EXTENDED_MIX = "Kevin McKay, Giovi - No Scrubs (Extended Mix).m4a"
 
 
 class FakeYouTubeMusic:
-    """Answers like ytmusicapi, with recordings of a real public Playlist and the album of its song."""
+    """Answers like ytmusicapi, with recordings of a real public Playlist and the album of its song.
 
-    def __init__(self) -> None:
+    The search finds nothing, or if asked to, what the real one finds for the greyed-out Track:
+    its Extended Mix and other songs.
+    """
+
+    def __init__(self, *, finds_extended_mix: bool = False) -> None:
         data = Path(__file__).parent / "data"
         self.playlist = json.loads((data / "playlist.json").read_text("utf-8"))
         self.album = json.loads((data / "album.json").read_text("utf-8"))
+        self.found = json.loads((data / "search.json").read_text("utf-8")) if finds_extended_mix else []
 
     def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]:
         if playlistId != self.playlist["id"]:
@@ -39,6 +46,14 @@ class FakeYouTubeMusic:
         if browseId != self.album["id"]:
             raise KeyError("Unable to find 'contents' using path [...]")
         return dict(self.album)
+
+    def search(self, query: str, filter: str) -> list[dict[str, Any]]:
+        return list(self.found)
+
+
+class BrokenSearch(FakeYouTubeMusic):
+    def search(self, query: str, filter: str) -> list[dict[str, Any]]:
+        raise YTMusicServerError("Server returned HTTP 503: Service Unavailable.")
 
 
 class FakeYouTube:
@@ -98,8 +113,29 @@ def files_in(directory: Path) -> dict[str, str]:
     }
 
 
-def test_every_track_is_downloaded_as_it_is(tmp_path: Path) -> None:
-    exit_code = nextrack(URL, "-o", str(tmp_path))
+def test_extended_mix_is_downloaded_under_its_own_name(tmp_path: Path) -> None:
+    youtube_music = FakeYouTubeMusic(finds_extended_mix=True)
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=youtube_music)
+
+    assert exit_code == 0
+    assert files_in(tmp_path) == {
+        SONG: "audio of 0RlxUPQgAIM",
+        MUSIC_VIDEO: "audio of cS-kmwDhBAQ",
+        USER_UPLOAD: "audio of rapOi7-_CHE",
+        EXTENDED_MIX: "audio of oA4WPyknEwA",
+    }
+
+
+@pytest.mark.parametrize(
+    "youtube_music", [FakeYouTubeMusic(finds_extended_mix=True), BrokenSearch()]
+)
+def test_every_track_is_downloaded_as_it_is_without_a_search(
+    youtube_music: FakeYouTubeMusic, tmp_path: Path
+) -> None:
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path), "--no-extended-search", youtube_music=youtube_music
+    )
 
     assert exit_code == 0
     assert files_in(tmp_path) == {
@@ -108,6 +144,50 @@ def test_every_track_is_downloaded_as_it_is(tmp_path: Path) -> None:
         USER_UPLOAD: "audio of rapOi7-_CHE",
         GREYED_OUT: "audio of greyed-out",
     }
+
+
+def test_failed_search_ends_the_run_instead_of_downloading_the_normal_version(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=BrokenSearch())
+
+    errors = capsys.readouterr().err
+    assert exit_code == 1
+    assert "Extended Mix of David Novacek, George Cooper - Sientela (Radio Edit)" in errors
+    assert "HTTP 503" in errors
+    assert files_in(tmp_path) == {}
+
+
+def test_dry_run_shows_the_preferred_versions_and_downloads_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = FakeYouTubeMusic(finds_extended_mix=True)
+
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path / "new"), "--dry-run", youtube_music=youtube_music
+    )
+
+    assert exit_code == 0
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "[1/4] David Novacek, George Cooper - Sientela (Radio Edit)",
+        "[2/4] FISHER, Gotye, Chris Lake - Somebody",
+        "[3/4] Cr2 Records - Matt Sassari - Give It to Me - Full Vocal Mix",
+        "[4/4] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
+        "Dry run: 1 Extended Mix found, nothing downloaded",
+    ]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_dry_run_without_a_search_shows_every_track_as_it_is(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path), "--dry-run", "--no-extended-search", youtube_music=BrokenSearch()
+    )
+
+    assert exit_code == 0
+    assert "[4/4] Kevin McKay, Giovi - No Scrubs\n" in capsys.readouterr().out
+    assert files_in(tmp_path) == {}
 
 
 def test_unavailable_track_is_reported_and_the_run_goes_on(
@@ -386,7 +466,9 @@ def test_track_whose_album_cannot_be_read_is_downloaded_without_the_year(
     youtube_music = FakeYouTubeMusic()
     youtube_music.album["id"] = "another"
 
-    exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=youtube_music)
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path), "--no-extended-search", youtube_music=youtube_music
+    )
 
     assert exit_code == 0
     assert SONG in files_in(tmp_path)
@@ -405,5 +487,7 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         "--filename-template",
         "--no-embed-metadata",
         "--no-embed-thumbnail",
+        "--no-extended-search",
+        "--dry-run",
     ):
         assert option in help_text

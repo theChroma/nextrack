@@ -76,6 +76,10 @@ class Track:
     """The square Cover of an Album Track. None for any other Track."""
     year: int | None = None
     """When the album was released. A Playlist does not say; see with_year()."""
+    duration: int | None = None
+    """In seconds."""
+    user_upload: bool = False
+    """A video uploaded by an ordinary user. Unknown for a greyed-out Track, and then False."""
 
     @property
     def label(self) -> str:
@@ -87,11 +91,14 @@ def track_from_entry(entry: dict[str, Any]) -> Track:
     return Track(
         video_id=entry["videoId"],
         title=entry["title"],
-        artists=tuple(artist["name"] for artist in entry["artists"] or ()),
+        # Search results may lack the artists altogether.
+        artists=tuple(artist["name"] for artist in entry.get("artists") or ()),
         greyed_out=entry["videoId"] is None,
         album=album.get("name"),
         album_id=album.get("id"),
         cover_url=_cover_url(entry.get("thumbnails") or []),
+        duration=entry.get("duration_seconds"),
+        user_upload=entry.get("videoType") == "MUSIC_VIDEO_TYPE_UGC",
     )
 
 
@@ -108,14 +115,37 @@ def with_year(source: AlbumSource, track: Track) -> Track:
     """
     if track.album_id is None:
         return track
+    return replace(track, year=_year(_read_album(source, track.album_id)))
+
+
+def album_tracks(source: AlbumSource, album_id: str) -> tuple[Track, ...]:
+    """Everything on the album, as Tracks.
+
+    Raises AlbumUnreadable.
+    """
+    album = _read_album(source, album_id)
+    # What all of them have in common is only given once, for the album.
+    common = {
+        "album": {"name": album["title"], "id": album_id},
+        "thumbnails": album["thumbnails"],
+    }
+    tracks = [track_from_entry({**entry, **common}) for entry in album["tracks"]]
+    return tuple(replace(track, year=_year(album)) for track in tracks)
+
+
+def _read_album(source: AlbumSource, album_id: str) -> dict[str, Any]:
     try:
-        year = source.get_album(track.album_id).get("year")
+        return source.get_album(album_id)
     except KeyError:
         # As with Playlists, the response just lacks the contents.
         raise AlbumUnreadable("YouTube Music did not return the album.") from None
     except (YTMusicError, RequestException) as error:
         raise AlbumUnreadable(str(error)) from error
-    return replace(track, year=int(year) if year else None)
+
+
+def _year(album: dict[str, Any]) -> int | None:
+    year = album.get("year")
+    return int(year) if year else None
 
 
 @dataclass(frozen=True)

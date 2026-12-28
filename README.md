@@ -1,6 +1,6 @@
 # nextrack
 
-Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio files with tags and a cover, without a login. The Playlist itself is never changed.
+Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio files with tags and a cover, without a login. Where there is an Extended Mix of a Track, you get that instead. The Playlist itself is never changed.
 
 ## Install
 
@@ -26,8 +26,19 @@ Put the URL in quotes if it contains an `&`. A Track whose file already exists i
 | `--filename-template` | `Artist 1, Artist 2 - Title` | File name in [yt-dlp's template syntax](https://github.com/yt-dlp/yt-dlp#output-template), see below |
 | `--no-embed-metadata` | tags on | Leave out title, artists, album and year |
 | `--no-embed-thumbnail` | cover on | Leave out the cover |
+| `--no-extended-search` | search on | Do not search for Extended Mixes; download each Track as it is |
+| `--dry-run` | off | Show which version of each Track would be downloaded, but download nothing |
 
 Tracks that YouTube Music does not assign to an album, such as most videos, have no album and year. `wav` files cannot carry a cover.
+
+### Extended Mixes
+
+nextrack looks for the Extended Mix of a Track in its album first, and then among the songs of YouTube Music. It only takes one by the same artists that is longer and whose title differs in nothing but words such as "Extended Mix" or "Radio Edit": for "Foo (X Remix)" that is "Foo (X Extended Remix)", but not "Foo (Extended Mix)". When in doubt you get the Track itself, as you do for videos uploaded by ordinary users. `--dry-run` shows the outcome:
+
+```
+[1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
+[2/2] FISHER, Gotye, Chris Lake - Somebody
+```
 
 ### File names
 

@@ -2,6 +2,28 @@
   "id": "MPREb_KBkpsYpuOTc",
   "title": "Sientela",
   "type": "Single",
+  "thumbnails": [
+    {
+      "url": "https://yt3.googleusercontent.com/pg_yQg_ytsxaooql68xHuc0ohaHdxQqKWbkrnSeLBFWoff5cBS3WnRVcvxaeXiScKKp7CVV5P2JtJWs=w60-h60-l90-rj",
+      "width": 60,
+      "height": 60
+    },
+    {
+      "url": "https://yt3.googleusercontent.com/pg_yQg_ytsxaooql68xHuc0ohaHdxQqKWbkrnSeLBFWoff5cBS3WnRVcvxaeXiScKKp7CVV5P2JtJWs=w120-h120-l90-rj",
+      "width": 120,
+      "height": 120
+    },
+    {
+      "url": "https://yt3.googleusercontent.com/pg_yQg_ytsxaooql68xHuc0ohaHdxQqKWbkrnSeLBFWoff5cBS3WnRVcvxaeXiScKKp7CVV5P2JtJWs=w226-h226-l90-rj",
+      "width": 226,
+      "height": 226
+    },
+    {
+      "url": "https://yt3.googleusercontent.com/pg_yQg_ytsxaooql68xHuc0ohaHdxQqKWbkrnSeLBFWoff5cBS3WnRVcvxaeXiScKKp7CVV5P2JtJWs=w544-h544-l90-rj",
+      "width": 544,
+      "height": 544
+    }
+  ],
   "isExplicit": false,
   "description": "",
   "year": "2024",
@@ -19,5 +41,88 @@
   "duration": "9 minutes",
   "audioPlaylistId": "OLAK5uy_mdJvSMN8xXB3qQWcj3dYnogByIWaTu8So",
   "likeStatus": "INDIFFERENT",
-  "duration_seconds": 540
+  "duration_seconds": 540,
+  "tracks": [
+    {
+      "videoId": "jjwrKIDpnw8",
+      "title": "Sientela",
+      "artists": [
+        {
+          "name": "David Novacek",
+          "id": "UCGhBu4wN-ZAJH2QxiCzM3Iw"
+        },
+        {
+          "name": "George Cooper",
+          "id": "UCOuV39OwD4jAtA4TZjVYI7A"
+        }
+      ],
+      "album": "Sientela",
+      "likeStatus": "INDIFFERENT",
+      "inLibrary": false,
+      "pinnedToListenAgain": false,
+      "thumbnails": null,
+      "isAvailable": true,
+      "isExplicit": false,
+      "videoType": "MUSIC_VIDEO_TYPE_ATV",
+      "communityVoteStatus": null,
+      "trackNumber": 1,
+      "duration": "5:10",
+      "duration_seconds": 310,
+      "creditsBrowseId": "MPTCjjwrKIDpnw8"
+    },
+    {
+      "videoId": "0RlxUPQgAIM",
+      "title": "Sientela (Radio Edit)",
+      "artists": [
+        {
+          "name": "David Novacek",
+          "id": "UCGhBu4wN-ZAJH2QxiCzM3Iw"
+        },
+        {
+          "name": "George Cooper",
+          "id": "UCOuV39OwD4jAtA4TZjVYI7A"
+        }
+      ],
+      "album": "Sientela",
+      "likeStatus": "INDIFFERENT",
+      "inLibrary": false,
+      "pinnedToListenAgain": false,
+      "thumbnails": null,
+      "isAvailable": true,
+      "isExplicit": false,
+      "videoType": "MUSIC_VIDEO_TYPE_ATV",
+      "communityVoteStatus": null,
+      "trackNumber": 2,
+      "duration": "3:10",
+      "duration_seconds": 190,
+      "creditsBrowseId": "MPTC0RlxUPQgAIM"
+    },
+    {
+      "videoId": "hGl626HIZWY",
+      "title": "Sientela (Instagram Cut)",
+      "artists": [
+        {
+          "name": "David Novacek",
+          "id": "UCGhBu4wN-ZAJH2QxiCzM3Iw"
+        },
+        {
+          "name": "George Cooper",
+          "id": "UCOuV39OwD4jAtA4TZjVYI7A"
+        }
+      ],
+      "album": "Sientela",
+      "likeStatus": "INDIFFERENT",
+      "inLibrary": false,
+      "pinnedToListenAgain": false,
+      "thumbnails": null,
+      "isAvailable": true,
+      "isExplicit": false,
+      "videoType": "MUSIC_VIDEO_TYPE_ATV",
+      "communityVoteStatus": null,
+      "trackNumber": 3,
+      "duration": "0:40",
+      "duration_seconds": 40,
+      "creditsBrowseId": "MPTChGl626HIZWY"
+    }
+  ]
 }

@@ -1,0 +1,118 @@
+[
+  {
+    "category": "Songs",
+    "resultType": "song",
+    "title": "No Scrubs (Extended Mix)",
+    "album": {
+      "name": "No Scrubs",
+      "id": "MPREb_H02CgdhrWdy"
+    },
+    "inLibrary": false,
+    "pinnedToListenAgain": false,
+    "videoId": "oA4WPyknEwA",
+    "videoType": "MUSIC_VIDEO_TYPE_ATV",
+    "isAvailable": true,
+    "duration": "4:58",
+    "year": null,
+    "artists": [
+      {
+        "name": "Kevin McKay",
+        "id": "UCozR5dXbzTppkCZ0-BMsp9g"
+      },
+      {
+        "name": "Giovi",
+        "id": "UCxfk0LkfGitpzkdljp-lF-w"
+      }
+    ],
+    "duration_seconds": 298,
+    "isExplicit": false,
+    "thumbnails": [
+      {
+        "url": "https://yt3.googleusercontent.com/-TUrXIhBgmkVy8IrieH1IYKudMlkOlt_B_d2VOf9fag1ADXsZsSSkzt5NycyHpX__ZSP1jkiXp6Sgc-5=w60-h60-l90-rj",
+        "width": 60,
+        "height": 60
+      },
+      {
+        "url": "https://yt3.googleusercontent.com/-TUrXIhBgmkVy8IrieH1IYKudMlkOlt_B_d2VOf9fag1ADXsZsSSkzt5NycyHpX__ZSP1jkiXp6Sgc-5=w120-h120-l90-rj",
+        "width": 120,
+        "height": 120
+      }
+    ]
+  },
+  {
+    "category": "Songs",
+    "resultType": "song",
+    "title": "No Scrubs",
+    "album": {
+      "name": "Deep House Essentials 2024",
+      "id": "MPREb_U0bz9KCVT0s"
+    },
+    "inLibrary": false,
+    "pinnedToListenAgain": false,
+    "videoId": "Hd_4eHWr3hY",
+    "videoType": "MUSIC_VIDEO_TYPE_ATV",
+    "isAvailable": true,
+    "duration": "2:43",
+    "year": null,
+    "artists": [
+      {
+        "name": "Thomas Foster, WhiteCapMusic, CALEIDESCOPE",
+        "id": null
+      }
+    ],
+    "duration_seconds": 163,
+    "isExplicit": false,
+    "thumbnails": [
+      {
+        "url": "https://yt3.googleusercontent.com/5ApkumqkHUhBIzaI5lpnXQGejFuwxzxrfOYFC67kNCGSxmdDnkhhCdFN-0MftZzhGK4ATdz6QNzMC5o=w60-h60-l90-rj",
+        "width": 60,
+        "height": 60
+      },
+      {
+        "url": "https://yt3.googleusercontent.com/5ApkumqkHUhBIzaI5lpnXQGejFuwxzxrfOYFC67kNCGSxmdDnkhhCdFN-0MftZzhGK4ATdz6QNzMC5o=w120-h120-l90-rj",
+        "width": 120,
+        "height": 120
+      }
+    ]
+  },
+  {
+    "category": "Songs",
+    "resultType": "song",
+    "title": "Get Ur Freak On",
+    "album": {
+      "name": "Get Ur Freak On",
+      "id": "MPREb_O25ksU6PK0S"
+    },
+    "inLibrary": false,
+    "pinnedToListenAgain": false,
+    "videoId": "ckJ1D1bxIEU",
+    "videoType": "MUSIC_VIDEO_TYPE_ATV",
+    "isAvailable": true,
+    "duration": "3:24",
+    "year": null,
+    "artists": [
+      {
+        "name": "Kevin McKay",
+        "id": "UCozR5dXbzTppkCZ0-BMsp9g"
+      },
+      {
+        "name": "Nader Razdar",
+        "id": "UCeRLnobQeNxat4619T1O7Vg"
+      }
+    ],
+    "duration_seconds": 204,
+    "isExplicit": false,
+    "thumbnails": [
+      {
+        "url": "https://yt3.googleusercontent.com/FdhfLUkmThbj_wNJ6p0vpEY_9-gBPjCkHzmqcM3B2BHmsD6CeKlHoQuClLBnKJ-bevfNDUovsY0aTgQo9Q=w60-h60-l90-rj",
+        "width": 60,
+        "height": 60
+      },
+      {
+        "url": "https://yt3.googleusercontent.com/FdhfLUkmThbj_wNJ6p0vpEY_9-gBPjCkHzmqcM3B2BHmsD6CeKlHoQuClLBnKJ-bevfNDUovsY0aTgQo9Q=w120-h120-l90-rj",
+        "width": 120,
+        "height": 120
+      }
+    ]
+  }
+]
