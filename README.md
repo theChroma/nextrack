@@ -37,7 +37,7 @@ A template may contain directories, and the extension is added if it is missing:
 nextrack <playlist-url> --filename-template "%(artist)s/%(release_year|Unknown)s - %(title)s"
 ```
 
-These fields are known: `id`, `title`, `artist` (all of them, separated by commas), `artists` (a list, so that `%(artists.0)s` is the first one), `album`, `release_year` and `ext`. Any other field, and one that a Track lacks, comes out as `NA`, or as the text after the `|`. Characters that Windows forbids are replaced. File systems allow 255 bytes per name; `%(title).200B` shortens a title to 200.
+These fields are known: `id`, `title`, `artist` (all of them, separated by commas), `artists` (a list, so that `%(artists.0)s` is the first one), `album`, `release_year` and `ext`. Any other field, and one that a Track lacks, comes out as `NA`, or as the text after the `|`; only yt-dlp's `autonumber` and `epoch` come out as numbers, which are of no use here. A directory whose name comes out empty is left out. Characters that Windows forbids are replaced. File systems allow 255 bytes per name; `%(title).200B` shortens a title to 200.
 
 ## Develop
 

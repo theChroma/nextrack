@@ -49,9 +49,9 @@ def test_overlong_name_is_shortened_to_what_file_systems_allow(extension: str) -
         ("%(title)s.%(ext)s", "Somebody.mp3"),
         ("%(artist)s - %(title)s.%(ext)s", "FISHER, Gotye - Somebody.mp3"),
         ("%(artists.0)s/%(title)s [%(id)s].%(ext)s", "FISHER/Somebody [cS-kmwDhBAQ].mp3"),
-        ("%(release_year)s/%(album)s/%(track)s.%(ext)s", "2024/Somebody (2024)/Somebody.mp3"),
+        ("%(release_year)s/%(album)s/%(title)s.%(ext)s", "2024/Somebody (2024)/Somebody.mp3"),
         ("%(title).4s %(release_year+1)d.%(ext)s", "Some 2025.mp3"),
-        ("%(uploader)s.%(ext)s", "NA.mp3"),
+        ("%(uploader)s %(name)s %(track)s.%(ext)s", "NA NA NA.mp3"),
         ("%(uploader|Unknown)s.%(ext)s", "Unknown.mp3"),
     ],
 )
@@ -81,6 +81,31 @@ def test_track_details_never_lead_to_another_directory(dots: str) -> None:
     name = file_name(track, "mp3", "%(album)s/%(artists.0)s/%(artist)s/%(title)s.%(ext)s")
 
     assert Path(name) == Path("_/_/_/Somebody.mp3")
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("%(artist).2s/%(title)s", "_/Somebody.mp3"),
+        ("%(artist).1s/%(title)s", "_/Somebody.mp3"),
+        ("%(title)s/%(artist.0:2)s/%(id)s", "Somebody/_/id.mp3"),
+        ("%(album|)s/%(title)s", "Somebody.mp3"),
+        ("%(title)s/%(album|)s/%(id)s", "Somebody/id.mp3"),
+    ],
+)
+def test_shortened_or_empty_details_never_lead_to_another_directory(
+    template: str, expected: str
+) -> None:
+    track = Track("id", "Somebody", ("...And You Will Know Us by the Trail of Dead",))
+
+    assert Path(file_name(track, "mp3", template)) == Path(expected)
+
+
+@pytest.mark.parametrize("directory", ["..", "../..", "/music", "../music"])
+def test_template_itself_may_lead_to_another_directory(directory: str) -> None:
+    name = file_name(TRACK, "mp3", f"{directory}/%(title)s.%(ext)s")
+
+    assert Path(name) == Path(directory, "Somebody.mp3")
 
 
 def test_details_a_track_lacks_come_out_as_na() -> None:

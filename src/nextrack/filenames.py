@@ -1,6 +1,8 @@
 """Naming the audio file of a Track."""
 
+import re
 from functools import cache
+from typing import Any
 
 from yt_dlp import YoutubeDL
 
@@ -28,25 +30,36 @@ def file_name(track: Track, extension: str, template: str | None = None) -> str:
     known before the download; yt-dlp fills in "NA" for any other.
     """
     fields = {
-        "name": track.label,
         "id": track.video_id,
-        "title": _harmless(track.title),
-        "track": _harmless(track.title),
-        "artist": _harmless(", ".join(track.artists)) if track.artists else None,
-        "artists": [_harmless(artist) for artist in track.artists] or None,
-        "album": _harmless(track.album) if track.album else None,
+        "title": track.title,
+        "artist": ", ".join(track.artists) or None,
+        "artists": list(track.artists) or None,
+        "album": track.album,
         "release_year": track.year,
         "ext": extension,
     }
-    name = _ytdl(template or _DEFAULT_TEMPLATE).prepare_filename(fields) or "_"
+    if template is None:
+        template = _DEFAULT_TEMPLATE
+        fields["name"] = track.label
+    name = _namer(template).prepare_filename(fields) or "_"
     return name if name.endswith(f".{extension}") else f"{name}.{extension}"
 
 
-def _harmless(value: str) -> str:
-    """As a directory of its own, a name of nothing but dots would lead somewhere else."""
-    return value if value.strip(". ") else "_"
+class _Namer(YoutubeDL):  # type: ignore[misc]
+    """Names files like yt-dlp, but only the template decides about the directory.
+
+    In yt-dlp an artist called ".." leads to the parent directory, and an empty first field to
+    the root directory.
+    """
+
+    def evaluate_outtmpl(self, outtmpl: str, *args: Any, **kwargs: Any) -> str:
+        root = re.match(r"(?:[A-Za-z]:)?[/\\]*(?:\.\.?[/\\]+)*", outtmpl)
+        assert root is not None
+        name = super().evaluate_outtmpl(outtmpl[root.end() :], *args, **kwargs)
+        name = re.sub(r"(?<![^/\\])[. ]+(?![^/\\])", "_", name)
+        return root[0] + name.lstrip("/\\")
 
 
 @cache
-def _ytdl(template: str) -> YoutubeDL:
-    return YoutubeDL({"quiet": True, "windowsfilenames": True, "outtmpl": template})
+def _namer(template: str) -> _Namer:
+    return _Namer({"quiet": True, "windowsfilenames": True, "outtmpl": template})
