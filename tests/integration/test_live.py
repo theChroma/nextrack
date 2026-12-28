@@ -6,7 +6,7 @@ import pytest
 from ffprobe import probe
 from ytmusicapi import YTMusic
 
-from nextrack.audio import Audio, AudioSettings, save_audio
+from nextrack.audio import Audio, AudioSettings, VideoUnplayable, save_audio
 from nextrack.cli import main
 from nextrack.playlist import Track, playlist_id_from_url, read_playlist, with_year
 from nextrack.versions import preferred_version
@@ -143,6 +143,11 @@ def test_best_format_is_one_that_can_be_copied(tmp_path: Path) -> None:
     settings = AudioSettings(youtube.best_format(SHORT_VIDEO.video_id))
 
     assert save_audio(youtube, SHORT_VIDEO, settings, tmp_path / "audio").copied
+
+
+def test_video_that_does_not_exist_is_unplayable(tmp_path: Path) -> None:
+    with pytest.raises(VideoUnplayable, match="unavailable"):
+        YouTube().fetch(Track("AAAAAAAAAAA", "Foo", ("A",)), AudioSettings(), tmp_path)
 
 
 def test_unknown_playlist_gives_a_clear_message(

@@ -10,7 +10,14 @@ from typing import Any
 import pytest
 from ytmusicapi.exceptions import YTMusicServerError
 
-from nextrack.audio import EXTENSIONS, Audio, AudioSettings, ConversionFailed, DownloadFailed
+from nextrack.audio import (
+    EXTENSIONS,
+    Audio,
+    AudioSettings,
+    ConversionFailed,
+    DownloadFailed,
+    VideoUnplayable,
+)
 from nextrack.cli import main
 from nextrack.playlist import Track, Video
 
@@ -52,31 +59,44 @@ class FakeYouTubeMusic:
 
 
 class BrokenSearch(FakeYouTubeMusic):
+    """Fails to search for one title, or for any."""
+
+    def __init__(self, title: str = "") -> None:
+        super().__init__()
+        self.title = title
+
     def search(self, query: str, filter: str) -> list[dict[str, Any]]:
-        raise YTMusicServerError("Server returned HTTP 503: Service Unavailable.")
+        if self.title in query:
+            raise YTMusicServerError("Server returned HTTP 503: Service Unavailable.")
+        return super().search(query, filter)
 
 
 class FakeYouTube:
     """Knows the video of the entry that YouTube Music shows greyed out.
 
     Has the audio of the music video as AAC only, and that of the others as Opus as well.
+    One video may be broken: its download fails, or YouTube does not play it at all.
     """
 
-    def __init__(self, broken: str | None = None) -> None:
-        self.broken = broken
+    def __init__(self, broken: str | None = None, *, unplayable: str | None = None) -> None:
+        self.errors: dict[str | None, DownloadFailed] = {}
+        if broken:
+            self.errors[broken] = DownloadFailed("HTTP Error 403: Forbidden")
+        if unplayable:
+            self.errors[unplayable] = VideoUnplayable("Video unavailable")
         self.fetched: list[tuple[Track, AudioSettings]] = []
 
     def list_videos(self, playlist_id: str) -> list[Video]:
         return [Video("greyed-out", "No Scrubs", "Kevin McKay")]
 
     def best_format(self, video_id: str) -> str:
-        if video_id == self.broken:
-            raise DownloadFailed("HTTP Error 403: Forbidden")
+        if video_id in self.errors:
+            raise self.errors[video_id]
         return "m4a" if video_id == "cS-kmwDhBAQ" else "opus"
 
     def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
-        if track.video_id == self.broken:
-            raise DownloadFailed("HTTP Error 403: Forbidden")
+        if track.video_id in self.errors:
+            raise self.errors[track.video_id]
         self.fetched.append((track, settings))
         file = directory / f"{track.video_id}.{EXTENSIONS[settings.format]}"
         file.write_text(f"audio of {track.video_id}")
@@ -146,16 +166,37 @@ def test_every_track_is_downloaded_as_it_is_without_a_search(
     }
 
 
-def test_failed_search_ends_the_run_instead_of_downloading_the_track_itself(
+def test_track_whose_search_failed_is_not_downloaded_as_it_is(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=BrokenSearch())
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=BrokenSearch("Somebody"))
 
-    errors = capsys.readouterr().err
+    output, errors = capsys.readouterr()
     assert exit_code == 1
-    assert "Extended Mix of David Novacek, George Cooper - Sientela (Radio Edit)" in errors
-    assert "HTTP 503" in errors
-    assert files_in(tmp_path) == {}
+    assert set(files_in(tmp_path)) == {SONG, USER_UPLOAD, GREYED_OUT}
+    assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
+    summary = errors.split("1 Track failed:\n")[1]
+    assert (
+        "[2/4] Could not search for an Extended Mix of FISHER, Gotye, Chris Lake - Somebody: "
+        "Server returned HTTP 503: Service Unavailable." in summary
+    )
+
+
+def test_track_whose_extended_mix_cannot_be_downloaded_is_not_downloaded_as_it_is(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        youtube_music=FakeYouTubeMusic(finds_extended_mix=True),
+        youtube=FakeYouTube(broken="oA4WPyknEwA"),
+    )
+
+    assert exit_code == 1
+    assert set(files_in(tmp_path)) == {SONG, MUSIC_VIDEO, USER_UPLOAD}
+    summary = capsys.readouterr().err.split("1 Track failed:\n")[1]
+    assert "[4/4] Download failed: Kevin McKay, Giovi - No Scrubs (Extended Mix) (HTTP" in summary
 
 
 def test_dry_run_shows_the_preferred_versions_and_downloads_nothing(
@@ -176,6 +217,23 @@ def test_dry_run_shows_the_preferred_versions_and_downloads_nothing(
         "Dry run: 1 Extended Mix and 0 Duplicates found, nothing downloaded",
     ]
     assert list(tmp_path.iterdir()) == []
+
+
+def test_dry_run_goes_on_after_a_failed_search(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path), "--dry-run", youtube_music=BrokenSearch("Somebody")
+    )
+
+    output, errors = capsys.readouterr()
+    assert exit_code == 1
+    assert "[1/4] David Novacek" in output
+    assert "[2/4]" not in output
+    assert "[4/4] Kevin McKay" in output
+    summary = errors.split("1 Track failed:\n")[1]
+    assert "[2/4] Could not search for an Extended Mix of FISHER" in summary
+    assert "--dry-run" in summary.split("To try again, run:")[1]
 
 
 def test_dry_run_without_a_search_shows_every_track_as_it_is(
@@ -283,7 +341,7 @@ def test_later_track_steps_in_for_an_unavailable_one(
         *BY_ID,
         youtube_music=youtube_music,
         # YouTube lists a video for the second Track, but does not play it.
-        youtube=FakeYouTube(broken="greyed-out"),
+        youtube=FakeYouTube(unplayable="greyed-out"),
     )
 
     assert files_in(tmp_path) == {"foo.m4a": "audio of foo", "scrubs.m4a": "audio of scrubs"}
@@ -292,6 +350,29 @@ def test_later_track_steps_in_for_an_unavailable_one(
     assert "[2/5] Not available: Kevin McKay - No Scrubs" in output
     assert "[5/5] Duplicate of [3/5], skipped: A - Foo\n" in output
     assert exit_code == 1
+
+
+def test_duplicate_of_a_failed_track_is_not_tried_as_well(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"), playlist_entry("second", "Foo", "A")
+    )
+
+    exit_code = nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_ID,
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(broken="first"),
+    )
+
+    output, errors = capsys.readouterr()
+    assert exit_code == 1
+    assert files_in(tmp_path) == {}
+    assert "[2/2] Duplicate of [1/2], skipped: A - Foo\n" in output
+    assert "1 Track failed:" in errors
 
 
 def test_track_whose_file_already_exists_may_have_duplicates(
@@ -346,12 +427,40 @@ def test_dry_run_does_not_call_a_track_the_duplicate_of_one_without_a_video(
 def test_unavailable_track_is_reported_and_the_run_goes_on(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="greyed-out"))
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(unplayable="greyed-out"))
 
     output = capsys.readouterr().out
     assert "[4/4] Not available: Kevin McKay, Giovi - No Scrubs" in output
     assert "3 downloaded, 0 already there, 1 not available" in output
     assert exit_code == 1
+
+
+def test_unavailable_track_is_not_among_the_failures(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(unplayable="greyed-out"))
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("options", [[], ["--format", "best"]])
+def test_greyed_out_track_that_youtube_plays_may_fail_like_any_other(
+    options: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    nextrack(URL, "-o", str(tmp_path), *options, youtube=FakeYouTube(broken="greyed-out"))
+
+    output, errors = capsys.readouterr()
+    assert "Not available" not in output
+    assert "[4/4] Download failed: Kevin McKay" in errors.split("1 Track failed:\n")[1]
+
+
+def test_track_that_is_not_greyed_out_fails_if_youtube_does_not_play_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(unplayable="cS-kmwDhBAQ"))
+
+    assert "[2/4] Download failed: FISHER" in capsys.readouterr().err.split("1 Track failed:\n")[1]
 
 
 def test_files_go_to_the_current_directory_by_default(
@@ -381,14 +490,115 @@ def test_existing_file_is_kept_and_the_track_skipped(
     assert f"[2/4] Already exists, skipped: {MUSIC_VIDEO}" in capsys.readouterr().out
 
 
-def test_failed_download_ends_the_run_with_the_reason(
+def test_failed_download_is_reported_at_the_end_and_the_others_go_on(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     exit_code = nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="cS-kmwDhBAQ"))
 
+    output, errors = capsys.readouterr()
     assert exit_code == 1
-    assert "HTTP Error 403: Forbidden" in capsys.readouterr().err
-    assert list(files_in(tmp_path)) == [SONG]
+    assert set(files_in(tmp_path)) == {SONG, USER_UPLOAD, GREYED_OUT}
+    assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
+    summary = errors.split("1 Track failed:\n")[1]
+    assert (
+        "[2/4] Download failed: FISHER, Gotye, Chris Lake - Somebody (HTTP Error 403: Forbidden)"
+        in summary
+    )
+
+
+def test_run_goes_on_if_a_file_cannot_be_saved(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A file is in the place of the directory for this Track.
+    (tmp_path / "FISHER").write_text("mine")
+
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path), "--filename-template", "%(artists.0)s/%(id)s.%(ext)s"
+    )
+
+    output, errors = capsys.readouterr()
+    assert exit_code == 1
+    assert files_in(tmp_path)["FISHER"] == "mine"
+    assert "Kevin McKay/greyed-out.m4a" in files_in(tmp_path)
+    assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
+    summary = errors.split("1 Track failed:\n")[1]
+    assert "[2/4] Could not save the file: FISHER, Gotye, Chris Lake - Somebody (" in summary
+
+
+QUOTE = '"' if os.name == "nt" else "'"
+
+
+def test_command_to_run_again_can_be_pasted_into_a_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    url = f"{URL}&si=abc"
+
+    nextrack(
+        url,
+        "-o",
+        "my music",
+        "--filename-template",
+        "%(title)s",
+        "--format=mp3",
+        youtube=FakeYouTube(broken="cS-kmwDhBAQ"),
+    )
+
+    lines = capsys.readouterr().err.splitlines()
+    command = lines[lines.index("To try again, run:") + 1].strip()
+    q = QUOTE
+    assert command == (
+        f"nextrack {q}{url}{q} -o {q}my music{q} --filename-template {q}%(title)s{q} --format=mp3"
+    )
+
+
+def test_command_to_run_again_is_the_one_the_user_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["/somewhere/nextrack", URL, "--format", "opus"])
+
+    main(youtube_music=BrokenSearch(), youtube=FakeYouTube())
+
+    assert f"nextrack {QUOTE}{URL}{QUOTE} --format opus\n" in capsys.readouterr().err
+
+
+def test_second_run_only_downloads_what_failed(tmp_path: Path) -> None:
+    nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="cS-kmwDhBAQ"))
+    youtube = FakeYouTube()
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=youtube)
+
+    assert exit_code == 0
+    assert [track.video_id for track, _ in youtube.fetched] == ["cS-kmwDhBAQ"]
+
+
+UPDATE = "uv tool upgrade nextrack"
+
+
+def test_update_is_suggested_after_a_failed_download(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="cS-kmwDhBAQ"))
+
+    assert UPDATE in capsys.readouterr().err
+
+
+def test_update_is_not_suggested_if_no_download_failed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    nextrack(URL, "-o", str(tmp_path), youtube_music=BrokenSearch("Somebody"))
+
+    assert UPDATE not in capsys.readouterr().err
+
+
+def test_nothing_is_said_about_failures_if_there_are_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = nextrack(URL, "-o", str(tmp_path))
+
+    assert exit_code == 0
+    assert capsys.readouterr().err == ""
 
 
 @pytest.mark.parametrize("missing", ["ffmpeg", "ffprobe"])
@@ -480,7 +690,7 @@ def test_existing_file_is_kept_with_the_best_format_too(tmp_path: Path) -> None:
 def test_unavailable_track_does_not_stop_a_run_with_the_best_format(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    youtube = FakeYouTube(broken="greyed-out")
+    youtube = FakeYouTube(unplayable="greyed-out")
 
     nextrack(URL, "-o", str(tmp_path), "--format", "best", youtube=youtube)
 
@@ -503,7 +713,22 @@ def test_track_whose_audio_cannot_be_converted_is_not_called_unavailable(
     output, errors = capsys.readouterr()
     assert exit_code == 1
     assert "Not available" not in output
-    assert "Cannot turn the audio into m4a: Invalid data" in errors
+    assert (
+        "[4/4] Conversion failed: Kevin McKay, Giovi - No Scrubs "
+        "(Cannot turn the audio into m4a: Invalid data)" in errors.split("1 Track failed:\n")[1]
+    )
+
+
+def test_run_goes_on_if_the_audio_of_a_track_cannot_be_converted(tmp_path: Path) -> None:
+    class Unconvertible(FakeYouTube):
+        def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
+            if track.title == "Somebody":
+                raise ConversionFailed("Cannot turn the audio into m4a: Invalid data")
+            return super().fetch(track, settings, directory)
+
+    nextrack(URL, "-o", str(tmp_path), youtube=Unconvertible())
+
+    assert set(files_in(tmp_path)) == {SONG, USER_UPLOAD, GREYED_OUT}
 
 
 @pytest.mark.parametrize("quality", ["0", "5", "10", "320K", "192k", "128"])

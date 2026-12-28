@@ -2,7 +2,9 @@
 
 import argparse
 import io
+import os
 import re
+import shlex
 import shutil
 import sys
 from collections.abc import Sequence
@@ -18,6 +20,7 @@ from nextrack.audio import (
     AudioSource,
     ConversionFailed,
     DownloadFailed,
+    VideoUnplayable,
     save_audio,
 )
 from nextrack.filenames import InvalidTemplate, check_template, contains_year, file_name
@@ -70,6 +73,8 @@ def main(
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(errors="replace")
 
+    if argv is None:
+        argv = sys.argv[1:]
     parser = _parser()
     args = parser.parse_args(argv, _Arguments())
     try:
@@ -87,18 +92,24 @@ def main(
 
     youtube_music = _ReadingAlbumsOnce(youtube_music or YTMusic())
     youtube = youtube or YouTube()
+    failures = _Failures()
+    unavailable = 0
     try:
         playlist = read_playlist(youtube_music, youtube, playlist_id)
         if args.dry_run:
-            return _show_preferred_versions(playlist, args, youtube_music)
-        args.output.mkdir(parents=True, exist_ok=True)
-        return _download(playlist, args, youtube_music, youtube)
-    except (PlaylistUnreadable, SearchFailed) as error:
+            _show_preferred_versions(playlist, args, youtube_music, failures)
+        else:
+            args.output.mkdir(parents=True, exist_ok=True)
+            unavailable = _download(playlist, args, youtube_music, youtube, failures)
+    except PlaylistUnreadable as error:
         return _fail(str(error))
     except OSError as error:
-        return _fail(f"Cannot use {args.output}: {error}")
+        return _fail(f"Cannot use {args.output}: {_reason(error)}")
     except KeyboardInterrupt:
         return _fail("Stopped. Files downloaded so far are kept.")
+    if failures:
+        failures.show(argv)
+    return 1 if failures or unavailable else 0
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -191,15 +202,19 @@ class _ReadingAlbumsOnce:
 
 
 def _show_preferred_versions(
-    playlist: Playlist, args: _Arguments, youtube_music: SongSource
-) -> int:
+    playlist: Playlist, args: _Arguments, youtube_music: SongSource, failures: "_Failures"
+) -> None:
     total = len(playlist.tracks)
     print(f"{playlist.title}: {total} Tracks")
     extended = duplicates = 0
     earlier = EarlierVersions()
     for number, track in enumerate(playlist.tracks, start=1):
         position = f"[{number}/{total}]"
-        preferred = _version_to_download(args, youtube_music, track)
+        try:
+            preferred = _version_to_download(args, youtube_music, track)
+        except SearchFailed as error:
+            failures.add(f"{position} {error}")
+            continue
         shown = track.label
         if preferred != track:
             shown += f" -> {preferred.label}"
@@ -216,7 +231,6 @@ def _show_preferred_versions(
         f"Dry run: {_counted(extended, 'Extended Mix', 'Extended Mixes')} and "
         f"{_counted(duplicates, 'Duplicate', 'Duplicates')} found, nothing downloaded"
     )
-    return 0
 
 
 def _version_to_download(args: _Arguments, youtube_music: SongSource, track: Track) -> Track:
@@ -228,17 +242,23 @@ def _download(
     args: _Arguments,
     youtube_music: SongSource,
     youtube: AudioSource,
+    failures: "_Failures",
 ) -> int:
+    """Returns the number of Unavailable Tracks."""
     mention_quality = args.audio_quality is not None
     year_in_name = contains_year(args.filename_template)
     total = len(playlist.tracks)
     print(f"{playlist.title}: {total} Tracks")
     downloaded = skipped = unavailable = duplicates = 0
-    # Only those with a file: a later Track can step in for an Unavailable one.
+    # Without the Unavailable Tracks, because a later Track can step in for them.
     earlier = EarlierVersions()
     for number, track in enumerate(playlist.tracks, start=1):
         position = f"[{number}/{total}]"
-        preferred = _version_to_download(args, youtube_music, track)
+        try:
+            preferred = _version_to_download(args, youtube_music, track)
+        except SearchFailed as error:
+            failures.add(f"{position} {error}")
+            continue
         if first := earlier.duplicate_of(preferred):
             print(f"{position} Duplicate of [{first}/{total}], skipped: {track.label}")
             duplicates += 1
@@ -265,12 +285,19 @@ def _download(
             )
             audio = save_audio(youtube, preferred, settings, target)
         except ConversionFailed as error:
-            return _fail(str(error))
+            failures.add(f"{position} Conversion failed: {preferred.label} ({error})")
+            earlier.add(preferred, number)
+        except OSError as error:
+            failures.add(f"{position} Could not save the file: {preferred.label} ({_reason(error)})")
+            earlier.add(preferred, number)
         except DownloadFailed as error:
-            if not preferred.greyed_out:
-                return _fail(f"Download failed: {error}")
-            print(f"{position} Not available: {preferred.label} ({error})")
-            unavailable += 1
+            if preferred.greyed_out and isinstance(error, VideoUnplayable):
+                print(f"{position} Not available: {preferred.label} ({error})")
+                unavailable += 1
+                continue
+            failures.add(f"{position} Download failed: {preferred.label} ({error})")
+            failures.update_might_help = True
+            earlier.add(preferred, number)
         else:
             earlier.add(preferred, number)
             downloaded += 1
@@ -282,9 +309,50 @@ def _download(
                 mention_quality = False
     print(
         f"Done: {downloaded} downloaded, {skipped} already there, {unavailable} not available, "
-        f"{_counted(duplicates, 'Duplicate', 'Duplicates')}"
+        f"{_counted(duplicates, 'Duplicate', 'Duplicates')}, {len(failures)} failed"
     )
-    return 1 if unavailable else 0
+    return unavailable
+
+
+class _Failures:
+    """The Tracks that failed. Each is reported right away, and all of them again at the end."""
+
+    def __init__(self) -> None:
+        self._messages: list[str] = []
+        self.update_might_help = False
+
+    def __len__(self) -> int:
+        return len(self._messages)
+
+    def add(self, message: str) -> None:
+        _print_error(message)
+        self._messages.append(message)
+
+    def show(self, argv: Sequence[str]) -> None:
+        _print_error(f"\n{_counted(len(self), 'Track', 'Tracks')} failed:")
+        for message in self._messages:
+            _print_error(f"  {message}")
+        _print_error(f"To try again, run:\n  {_command(argv)}")
+        if self.update_might_help:
+            _print_error(
+                "YouTube changes often, so an update might help:\n  uv tool upgrade nextrack"
+            )
+
+
+def _command(argv: Sequence[str]) -> str:
+    """What to type into a terminal to run nextrack with these arguments."""
+    return " ".join(["nextrack", *map(_quoted, argv)])
+
+
+def _quoted(argument: str) -> str:
+    if os.name != "nt":
+        return shlex.quote(argument)
+    if re.fullmatch(r"[\w.:/\\=+-]+", argument):
+        return argument
+    # subprocess.list2cmdline() would leave the & of a link unquoted. Backslashes are only
+    # special in front of a quote, including the one that is added at the end.
+    escaped = re.sub(r'(\\*)"', r'\1\1\\"', argument)
+    return '"' + re.sub(r"(\\+)$", r"\1\1", escaped) + '"'
 
 
 def _counted(number: int, singular: str, plural: str) -> str:
@@ -293,7 +361,7 @@ def _counted(number: int, singular: str, plural: str) -> str:
 
 def _require_video(track: Track) -> str:
     if track.video_id is None:
-        raise DownloadFailed("YouTube does not play it either")
+        raise VideoUnplayable("YouTube does not play it either")
     return track.video_id
 
 
@@ -303,6 +371,17 @@ def _with_year_if_known(youtube_music: AlbumSource, track: Track) -> Track:
     except AlbumUnreadable as error:
         print(f"Warning: No year for {track.label}: {error}", file=sys.stderr)
         return track
+
+
+def _reason(error: OSError) -> str:
+    # The text of the exception itself is in the language of the system on Windows.
+    return os.strerror(error.errno) if error.errno else str(error)
+
+
+def _print_error(message: str) -> None:
+    # Otherwise the two come in the wrong order if both go to the same file.
+    sys.stdout.flush()
+    print(message, file=sys.stderr, flush=True)
 
 
 def _fail(message: str) -> int:

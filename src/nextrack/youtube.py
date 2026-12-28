@@ -8,9 +8,9 @@ from typing import Any
 from deno import find_deno_bin
 from yt_dlp import YoutubeDL
 from yt_dlp.networking.exceptions import RequestError
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadError, ExtractorError, bug_reports_message
 
-from nextrack.audio import Audio, AudioSettings, DownloadFailed
+from nextrack.audio import Audio, AudioSettings, DownloadFailed, VideoUnplayable
 from nextrack.conversion import finish_audio
 from nextrack.loggers import Silence, WarningsOnly
 from nextrack.playlist import PlaylistUnreadable, Track, Video
@@ -88,7 +88,11 @@ def _extract(ytdl: YoutubeDL, video_id: str, *, download: bool) -> dict[str, Any
         url = f"https://www.youtube.com/watch?v={video_id}"
         return dict(ytdl.extract_info(url, download=download))
     except DownloadError as error:
-        raise DownloadFailed(_reason(error)) from error
+        # If the network is to blame, this is the network error instead. An unexpected error means
+        # that yt-dlp did not understand the answer, which says nothing about the video.
+        cause = error.exc_info[1] if error.exc_info else None
+        unplayable = isinstance(cause, ExtractorError) and cause.expected
+        raise (VideoUnplayable if unplayable else DownloadFailed)(_reason(error)) from error
 
 
 def _album_cover(ytdl: YoutubeDL, track: Track, directory: Path) -> Path | None:
@@ -110,7 +114,8 @@ def _video_image(info: dict[str, Any]) -> Path | None:
 
 
 def _reason(error: DownloadError) -> str:
-    return str(error).removeprefix("ERROR: ")
+    # yt-dlp asks to update it and to report a bug, but it was installed along with nextrack.
+    return str(error).removeprefix("ERROR: ").removesuffix(bug_reports_message())
 
 
 def _show_progress(progress: dict[str, Any]) -> None:

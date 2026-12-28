@@ -61,6 +61,18 @@ nextrack <playlist-url> --filename-template "%(artist)s/%(release_year|Unknown)s
 
 These fields are known: `id`, `title`, `artist` (all of them, separated by commas), `artists` (a list, so that `%(artists.0)s` is the first one), `album`, `release_year` and `ext`. Any other field, and one that a Track lacks, comes out as `NA`, or as the text after the `|`; only yt-dlp's `autonumber` and `epoch` come out as numbers, which are of no use here. A directory whose name comes out empty is left out. Characters that Windows forbids are replaced. File systems allow 255 bytes per name; `%(title).200B` shortens a title to 200.
 
+### Failures
+
+If a search or a download fails, nextrack goes on with the next Track. At the end it lists the Tracks that failed with the reasons, shows the command to run again, and exits with code 1. The second run skips the files that are already there, so it only downloads what is missing. If the search for the Extended Mix or its download fails, you do not get the normal version instead.
+
+YouTube changes often. If downloads keep failing, an update might help:
+
+```
+uv tool upgrade nextrack
+```
+
+A Track that YouTube does not play at all is reported as not available rather than as failed, because running nextrack again would not help. The exit code is 1 in that case, too.
+
 ## Develop
 
 The tests need ffmpeg as well.
