@@ -3,6 +3,8 @@ name = "nextrack"
 version = "0.1.0"
 description = "Downloads the Tracks of a YouTube Music Playlist as audio files for a DJ library"
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "yt-dlp[default,deno]>=2026.12.12",

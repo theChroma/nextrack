@@ -977,6 +977,17 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         assert option in help_text
 
 
+def test_help_ends_with_the_legal_notice(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        nextrack("--help")
+
+    assert capsys.readouterr().out.endswith(
+        "Copyright (C) 2026 theChroma. Licensed under GPL-3.0-or-later, without any warranty.\n"
+        "You may redistribute it under the terms of that license:\n"
+        "https://github.com/theChroma/nextrack/blob/main/LICENSE\n"
+    )
+
+
 @pytest.fixture
 def terminal(monkeypatch: pytest.MonkeyPatch) -> Terminal:
     return Terminal(monkeypatch)

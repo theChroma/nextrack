@@ -12,6 +12,8 @@ analysis = Analysis(
     ["src/nextrack/__main__.py"],
     binaries=[(find_deno_bin(), SCRIPTS)],
     datas=collect_data_files("ytmusicapi"),
+    # Only optional for some packages. readline would bring along a library of the build machine.
+    excludes=["readline", "setuptools"],
 )
 EXE(
     PYZ(analysis.pure),

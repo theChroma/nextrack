@@ -141,6 +141,19 @@ def main(
     return exit_code
 
 
+_LEGAL_NOTICE = """\
+Copyright (C) 2026 theChroma. Licensed under GPL-3.0-or-later, without any warranty.
+You may redistribute it under the terms of that license:
+https://github.com/theChroma/nextrack/blob/main/LICENSE"""
+
+
+class _KeepLinesOfEpilog(argparse.HelpFormatter):
+    """Wraps the help as usual, except for the legal notice, whose link has to stay whole."""
+
+    def _fill_text(self, text: str, width: int, indent: str) -> str:
+        return text if text == _LEGAL_NOTICE else super()._fill_text(text, width, indent)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nextrack",
@@ -148,6 +161,8 @@ def _parser() -> argparse.ArgumentParser:
         "of its Extended Mix if there is one, otherwise of the Track itself. "
         "Duplicates are only downloaded once. "
         "The Playlist has to be public or unlisted, and is never changed.",
+        epilog=_LEGAL_NOTICE,
+        formatter_class=_KeepLinesOfEpilog,
     )
     parser.add_argument("playlist_url", metavar="playlist-url", help="link to the Playlist")
     parser.add_argument(

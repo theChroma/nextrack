@@ -111,8 +111,20 @@ uv run mypy
 
 ### Release
 
-Pushing a tag such as `v0.1.0` builds the executables for Windows and Linux and publishes them as a GitHub Release. Started by hand, the Release workflow only builds them, for trying them out. To build the one for your own system into `dist/`:
+Pushing a tag such as `v0.1.0` builds the executables for Windows and Linux and publishes them as a GitHub Release, together with the licenses. Started by hand, the Release workflow only builds them, for trying them out. To build the one for your own system into `dist/`:
 
 ```
 uv run --managed-python --no-dev --group build pyinstaller nextrack.spec
 ```
+
+If you pass it on, the licenses have to go with it: [LICENSE](LICENSE), and the file that this writes:
+
+```
+uv run --managed-python --no-dev --isolated third_party_licenses.py > dist/THIRD_PARTY_LICENSES.txt
+```
+
+## License
+
+Copyright (C) 2026 theChroma. nextrack is free software under the [GNU General Public License](LICENSE), version 3 or any later version, and comes without any warranty.
+
+The executables also contain other software, such as yt-dlp, mutagen and Deno. Each release lists it in `THIRD_PARTY_LICENSES.txt`, with the licenses and where to find the source code.
