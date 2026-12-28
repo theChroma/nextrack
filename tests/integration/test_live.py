@@ -12,8 +12,8 @@ from nextrack.youtube import YouTube
 
 pytestmark = pytest.mark.live
 
-# A public Playlist by an ordinary user, with songs, official music videos and user uploads.
-PLAYLIST = "https://music.youtube.com/playlist?list=PLUlAoYWJwaaA0Z1sbhNTz7rI1d7CHSbLM"
+# Our own unlisted Playlist: a song, an official music video and a user upload.
+PLAYLIST = "https://music.youtube.com/playlist?list=PLEW2iCNjCBHM"
 
 
 def codec(file: Path) -> str:
@@ -37,16 +37,18 @@ class EmptyFiles(YouTube):
 def test_real_playlist_is_read_without_a_login(tmp_path: Path) -> None:
     main([PLAYLIST, "-o", str(tmp_path)], youtube=EmptyFiles())
 
-    names = [file.name for file in tmp_path.iterdir()]
-    assert "Sunbeam - Outside World (Seismic Remix).m4a" in names
-    assert "Tiefundton - HARD TIMES (HARDTECHNO BOOTLEG').m4a" in names
+    assert {file.name for file in tmp_path.iterdir()} == {
+        "David Novacek, George Cooper - Sientela (Radio Edit).m4a",
+        "Rick Astley - Never Gonna Give You Up.m4a",
+        "Mewto - Elektrochemie LK - Schall.m4a",
+    }
 
 
 def test_uploads_that_only_youtube_plays_are_found(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # YouTube Music greys out both videos of this Playlist.
-    greyed_out = "https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"
+    # Our own Playlist. YouTube Music greys out both of its videos.
+    greyed_out = "https://www.youtube.com/playlist?list=PLVkiJsiRHgtc"
 
     assert main([greyed_out, "-o", str(tmp_path)], youtube=EmptyFiles()) == 0
     assert "2 downloaded" in capsys.readouterr().out
