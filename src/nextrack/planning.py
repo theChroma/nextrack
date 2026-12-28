@@ -10,7 +10,13 @@ from nextrack.audio import EXTENSIONS, AudioSource, DownloadFailed, VideoUnplaya
 from nextrack.filenames import contains_year, file_name
 from nextrack.playlist import AlbumSource, AlbumUnreadable, Playlist, Track, with_year
 from nextrack.terminal import clear_progress, print_error, show_progress
-from nextrack.versions import EarlierVersions, SearchFailed, SongSource, preferred_version
+from nextrack.versions import (
+    EarlierVersions,
+    SearchFailed,
+    SearchMemory,
+    SongSource,
+    preferred_version,
+)
 
 
 type OnConflict = Literal["ask", "skip", "replace"]
@@ -77,14 +83,18 @@ type Plan = Download | AlreadyThere | Duplicate | Unavailable | Failed
 
 
 def plan_downloads(
-    playlist: Playlist, settings: PlanSettings, youtube_music: SongSource, youtube: AudioSource
+    playlist: Playlist,
+    settings: PlanSettings,
+    youtube_music: SongSource,
+    youtube: AudioSource,
+    memory: SearchMemory,
 ) -> Iterator[Plan]:
     """The plan for each Track, in the order of the Playlist.
 
     Shows the progress if someone is watching.
     """
     total = len(playlist.tracks)
-    planner = _Planner(settings, youtube_music, youtube, total)
+    planner = _Planner(settings, youtube_music, youtube, memory, total)
     for number, track in enumerate(playlist.tracks, start=1):
         show_progress(f"Checking {number}/{total}")
         try:
@@ -96,11 +106,17 @@ def plan_downloads(
 
 class _Planner:
     def __init__(
-        self, settings: PlanSettings, youtube_music: SongSource, youtube: AudioSource, total: int
+        self,
+        settings: PlanSettings,
+        youtube_music: SongSource,
+        youtube: AudioSource,
+        memory: SearchMemory,
+        total: int,
     ) -> None:
         self._settings = settings
         self._youtube_music = youtube_music
         self._youtube = youtube
+        self._memory = memory
         self._total = total
         # Both without the Unavailable Tracks, because a later Track can step in for them.
         self._earlier = EarlierVersions()
@@ -112,7 +128,7 @@ class _Planner:
         preferred = track
         if self._settings.extended_search:
             try:
-                preferred = preferred_version(self._youtube_music, track)
+                preferred = preferred_version(self._youtube_music, track, self._memory)
             except SearchFailed as error:
                 return Failed(position, str(error))
         if first := self._earlier.duplicate_of(preferred):

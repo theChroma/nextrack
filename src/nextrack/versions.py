@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -32,14 +32,29 @@ class SongSource(AlbumSource, Protocol):
     def search(self, query: str, filter: Literal["songs"]) -> list[dict[str, Any]]: ...
 
 
-def preferred_version(source: SongSource, track: Track) -> Track:
+class SearchMemory(Protocol):
+    def results(self, search: str, find: Callable[[], tuple[Track, ...]]) -> tuple[Track, ...]:
+        """What the search is remembered to have found, otherwise what find() returns.
+
+        The latter is remembered, unless find() raises an exception.
+        """
+
+
+class _NoMemory(SearchMemory):
+    def results(self, search: str, find: Callable[[], tuple[Track, ...]]) -> tuple[Track, ...]:
+        return find()
+
+
+def preferred_version(
+    source: SongSource, track: Track, memory: SearchMemory = _NoMemory()
+) -> Track:
     """The Extended Mix of the Track if there is one, otherwise the Track itself.
 
     Raises SearchFailed.
     """
     if track.user_upload or _Title.parse(track.title).is_extended:
         return track
-    return _from_album(source, track) or _from_search(source, track) or track
+    return _from_album(source, track, memory) or _from_search(source, track, memory) or track
 
 
 type _Identity = str | tuple[frozenset[str], str]
@@ -78,21 +93,29 @@ def _identities(version: Track) -> set[_Identity]:
     return identities
 
 
-def _from_album(source: SongSource, track: Track) -> Track | None:
-    if track.album_id is None:
+def _from_album(source: SongSource, track: Track, memory: SearchMemory) -> Track | None:
+    album_id = track.album_id
+    if album_id is None:
         return None
     try:
-        candidates = tracks_on_album(source, track.album_id)
+        # All of the candidates are remembered rather than the Extended Mix, so that a change of
+        # the rules by which it is chosen takes effect at once.
+        candidates = memory.results(
+            f"album {album_id}", lambda: tracks_on_album(source, album_id)
+        )
     except AlbumUnreadable as error:
         raise SearchFailed(track, error) from error
     return _longest_extended_mix(candidates, track)
 
 
-def _from_search(source: SongSource, track: Track) -> Track | None:
+def _from_search(source: SongSource, track: Track, memory: SearchMemory) -> Track | None:
     # With a label, the search often finds the video but not the Extended Mix.
     query = f"{' '.join(track.artists)} {_without_labels(track.title)} Extended"
     try:
-        candidates = [track_from_entry(entry) for entry in source.search(query, filter="songs")]
+        candidates = memory.results(
+            f"songs {query}",
+            lambda: tuple(map(track_from_entry, source.search(query, filter="songs"))),
+        )
     except (YTMusicError, RequestException) as error:
         raise SearchFailed(track, error) from error
     except UNEXPECTED_ANSWER as error:

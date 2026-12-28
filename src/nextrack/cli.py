@@ -23,6 +23,7 @@ from nextrack.audio import (
     save_audio,
 )
 from nextrack.filenames import InvalidTemplate, check_template, contains_year
+from nextrack.memory import RememberedSearches, cache_directory
 from nextrack.planning import (
     AlreadyThere,
     Download,
@@ -72,6 +73,7 @@ class _Arguments(argparse.Namespace):
     embed_thumbnail: bool
     extended_search: bool
     on_conflict: OnConflict
+    refresh: bool
     dry_run: bool
 
 
@@ -107,6 +109,7 @@ def main(
         on_conflict = "skip"
     youtube_music = _ReadingAlbumsOnce(youtube_music or YTMusic())
     youtube = youtube or YouTube()
+    memory = RememberedSearches(cache_directory() / "searches.db", refresh=args.refresh)
     failures = _Failures()
     exit_code = 0
     try:
@@ -119,7 +122,7 @@ def main(
             args.extended_search,
             on_conflict,
         )
-        plans = plan_downloads(playlist, settings, youtube_music, youtube)
+        plans = plan_downloads(playlist, settings, youtube_music, youtube, memory)
         if args.dry_run:
             _show_plans(plans, failures)
         else:
@@ -131,6 +134,8 @@ def main(
         return _fail(f"Cannot use {args.output}: {os_reason(error)}")
     except KeyboardInterrupt:
         exit_code = _fail("Stopped. Files downloaded so far are kept.")
+    finally:
+        memory.close()
     if failures:
         failures.show(argv)
         exit_code = 1
@@ -199,6 +204,12 @@ def _parser() -> argparse.ArgumentParser:
         default="ask",
         help="what to do with files that already exist; ask does so before the first download, "
         "and skips them if there is no terminal (default: ask)",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="search for all Extended Mixes again, instead of using the search results of the "
+        "last 7 days",
     )
     parser.add_argument(
         "--dry-run",

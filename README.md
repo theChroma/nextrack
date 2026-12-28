@@ -28,6 +28,7 @@ Put the URL in quotes if it contains an `&`.
 | `--no-embed-thumbnail` | cover on | Leave out the cover |
 | `--no-extended-search` | search on | Do not search for Extended Mixes; download each Track as it is |
 | `--on-conflict` | `ask` | What to do with files that already exist: `ask`, `skip` or `replace`, see below |
+| `--refresh` | off | Search for all Extended Mixes again instead of using remembered search results, see below |
 | `--dry-run` | off | Show which version of each Track would be downloaded, which Tracks are Duplicates, which files already exist and which Tracks would get the same file name, but download nothing and ask nothing |
 
 Tracks that YouTube Music does not assign to an album, such as most videos, have no album and year. `wav` files cannot carry a cover.
@@ -40,6 +41,8 @@ nextrack looks for the Extended Mix of a Track in its album first, and then amon
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
 [2/2] FISHER, Gotye, Chris Lake - Somebody
 ```
+
+nextrack remembers for 7 days what its searches found, so a download after a dry run does not search again. This includes searches that found no Extended Mix, but not those that failed. `--refresh` searches again, for example for an Extended Mix that has just been released. The Playlist itself is always read anew. The results are in `nextrack/searches.db` in your cache directory, which is `%LOCALAPPDATA%` on Windows and `~/.cache` elsewhere; you can delete the file at any time.
 
 ### Duplicates
 

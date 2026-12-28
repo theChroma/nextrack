@@ -4,6 +4,7 @@ import io
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -909,6 +910,7 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         "--no-embed-thumbnail",
         "--no-extended-search",
         "--on-conflict",
+        "--refresh",
         "--dry-run",
     ):
         assert option in help_text
@@ -1431,3 +1433,148 @@ def test_album_that_cannot_be_read_is_mentioned_once(
     )
 
     assert capsys.readouterr().err.count("No year for David Novacek") == 1
+
+
+def test_download_after_a_dry_run_does_not_search_again(tmp_path: Path) -> None:
+    nextrack(URL, "--dry-run", youtube_music=FakeYouTubeMusic(finds_extended_mix=True))
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=BrokenSearch())
+
+    # The others are remembered as well, although they have no Extended Mix.
+    assert exit_code == 0
+    assert set(files_in(tmp_path)) == {SONG, MUSIC_VIDEO, USER_UPLOAD, EXTENDED_MIX}
+
+
+DAY = 24 * 60 * 60
+
+
+@pytest.mark.parametrize(
+    ("days", "expected"),
+    [
+        (6.9, {SONG, MUSIC_VIDEO, USER_UPLOAD, EXTENDED_MIX}),
+        (7.1, {SONG, MUSIC_VIDEO, USER_UPLOAD, GREYED_OUT}),
+        # The clock was wrong during the first run.
+        (-1, {SONG, MUSIC_VIDEO, USER_UPLOAD, GREYED_OUT}),
+    ],
+)
+def test_search_results_are_remembered_for_7_days(
+    days: float, expected: set[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nextrack(URL, "--dry-run", youtube_music=FakeYouTubeMusic(finds_extended_mix=True))
+
+    later = time.time() + days * DAY
+    monkeypatch.setattr(time, "time", lambda: later)
+    nextrack(URL, "-o", str(tmp_path), youtube_music=FakeYouTubeMusic())
+
+    assert set(files_in(tmp_path)) == expected
+
+
+def test_search_results_do_not_last_longer_by_being_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = time.time()
+    for days in (0, 5, 10):
+        monkeypatch.setattr(time, "time", lambda days=days: now + days * DAY)
+        finds_extended_mix = days == 0
+        exit_code = nextrack(
+            URL,
+            "-o",
+            str(tmp_path / str(days)),
+            youtube_music=FakeYouTubeMusic(finds_extended_mix=finds_extended_mix),
+        )
+        assert exit_code == 0
+
+    assert (tmp_path / "5" / EXTENDED_MIX).exists()
+    assert (tmp_path / "10" / GREYED_OUT).exists()
+
+
+def test_refresh_searches_again_and_remembers_the_new_results(tmp_path: Path) -> None:
+    nextrack(URL, "--dry-run", youtube_music=FakeYouTubeMusic())
+
+    nextrack(URL, "--dry-run", "--refresh", youtube_music=FakeYouTubeMusic(finds_extended_mix=True))
+    nextrack(URL, "-o", str(tmp_path), youtube_music=BrokenSearch())
+
+    assert set(files_in(tmp_path)) == {SONG, MUSIC_VIDEO, USER_UPLOAD, EXTENDED_MIX}
+
+
+def test_failed_search_is_not_remembered(tmp_path: Path) -> None:
+    nextrack(URL, "--dry-run", youtube_music=BrokenSearch())
+
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path), youtube_music=FakeYouTubeMusic(finds_extended_mix=True)
+    )
+
+    assert exit_code == 0
+    assert set(files_in(tmp_path)) == {SONG, MUSIC_VIDEO, USER_UPLOAD, EXTENDED_MIX}
+
+
+def test_answer_that_cannot_be_read_is_not_remembered(tmp_path: Path) -> None:
+    changed = FakeYouTubeMusic()
+    changed.found = [{"title": "YouTube Music changed something"}]
+    changed.album = {"id": changed.album["id"]}
+    assert nextrack(URL, "--dry-run", youtube_music=changed) == 1
+
+    assert nextrack(URL, "-o", str(tmp_path)) == 0
+
+
+def test_album_is_not_searched_again_either(tmp_path: Path) -> None:
+    nextrack(URL, "--dry-run")
+    without_album = BrokenSearch()
+    without_album.album["id"] = "gone"
+
+    assert nextrack(URL, "-o", str(tmp_path), youtube_music=without_album) == 0
+
+
+def test_playlist_is_always_read_fresh(tmp_path: Path) -> None:
+    nextrack(URL, "--dry-run", youtube_music=music_with(playlist_entry("first", "Foo", "A")))
+
+    nextrack(
+        URL, "-o", str(tmp_path), youtube_music=music_with(playlist_entry("second", "Bar", "A"))
+    )
+
+    assert set(files_in(tmp_path)) == {"A - Bar.m4a"}
+
+
+def test_remembered_results_are_neither_used_nor_changed_without_a_search(
+    tmp_path: Path, cache_directory: Path
+) -> None:
+    def remembered() -> dict[str, bytes]:
+        return {file.name: file.read_bytes() for file in cache_directory.rglob("*") if file.is_file()}
+
+    nextrack(URL, "--dry-run", youtube_music=FakeYouTubeMusic(finds_extended_mix=True))
+    before = remembered()
+    assert before
+
+    nextrack(URL, "-o", str(tmp_path), "--no-extended-search", "--refresh")
+
+    assert set(files_in(tmp_path)) == {SONG, MUSIC_VIDEO, USER_UPLOAD, GREYED_OUT}
+    assert remembered() == before
+
+
+def test_run_goes_on_if_search_results_cannot_be_remembered(
+    tmp_path: Path, cache_directory: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    nextrack(URL, "--dry-run")
+    [file] = [file for file in cache_directory.rglob("*") if file.is_file()]
+    file.write_text("This is no longer what nextrack wrote. " * 100)
+    capsys.readouterr()
+
+    exit_code = nextrack(URL, "-o", str(tmp_path))
+
+    assert exit_code == 0
+    assert len(files_in(tmp_path)) == 4
+    errors = capsys.readouterr().err
+    assert errors.count("Warning: Search results are not remembered") == 1
+    assert str(file) in errors
+
+
+def test_run_goes_on_without_a_cache_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    not_a_directory = tmp_path / "file"
+    not_a_directory.touch()
+    monkeypatch.setenv("XDG_CACHE_HOME", str(not_a_directory))
+    monkeypatch.setenv("LOCALAPPDATA", str(not_a_directory))
+
+    assert nextrack(URL, "-o", str(tmp_path / "music")) == 0
+    assert capsys.readouterr().err.count("Warning: Search results are not remembered") == 1
