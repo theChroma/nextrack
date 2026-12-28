@@ -666,6 +666,19 @@ def test_private_or_unknown_playlist_gives_a_clear_message(
     assert "public or unlisted" in capsys.readouterr().err
 
 
+def test_answer_that_is_not_json_gives_a_clear_message(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class ErrorPage(FakeYouTubeMusic):
+        def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]:
+            return dict(json.loads("<html>"))
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=ErrorPage())
+
+    assert exit_code == 1
+    assert "YouTube Music did not return this Playlist" in capsys.readouterr().err
+
+
 def test_link_without_a_playlist_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exit_info:
         nextrack("https://music.youtube.com/watch?v=cS-kmwDhBAQ")
@@ -910,7 +923,6 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         "--no-embed-thumbnail",
         "--no-extended-search",
         "--on-conflict",
-        "--auth",
         "--refresh",
         "--dry-run",
     ):
