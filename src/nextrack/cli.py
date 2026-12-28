@@ -1,6 +1,7 @@
 """The nextrack command."""
 
 import argparse
+import errno
 import io
 import os
 import re
@@ -129,7 +130,7 @@ def main(
             on_conflict,
         )
         if not args.dry_run:
-            args.output.mkdir(parents=True, exist_ok=True)
+            _check_can_be_directory(args.output)
         plans = _show_plans(
             plan_downloads(playlist, settings, youtube_music, youtube, memory),
             failures,
@@ -276,6 +277,20 @@ class _ReadingAlbumsOnce:
         self.get_album = cache(source.get_album)
 
 
+def _check_can_be_directory(path: Path) -> None:
+    """Raises OSError if there is a file in the way, before the user waits for the searches.
+
+    Creates nothing, because the user may still decide against the downloads.
+    """
+    path = path.absolute()
+    existing = next((place for place in (path, *path.parents) if place.exists()), None)
+    if existing is None:
+        # A drive that does not exist, on Windows.
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(path))
+    if not existing.is_dir():
+        raise NotADirectoryError(errno.ENOTDIR, os.strerror(errno.ENOTDIR), str(existing))
+
+
 def _show_plans(plans: Iterable[Plan], failures: "_Failures", *, dry_run: bool) -> list[Plan]:
     """Shows each plan as soon as it is made, and returns all of them."""
     shown_plans: list[Plan] = []
@@ -341,6 +356,8 @@ def _download(
     if downloads and not args.yes and not _confirmed(len(downloads)):
         print("Nothing downloaded.")
         return 0
+    if downloads:
+        args.output.mkdir(parents=True, exist_ok=True)
 
     mention_quality = args.audio_quality is not None
     for plan in downloads:

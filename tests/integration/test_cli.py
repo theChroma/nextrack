@@ -738,15 +738,18 @@ def test_link_without_a_playlist_is_a_usage_error(capsys: pytest.CaptureFixture[
     assert "not a link to a YouTube Music Playlist" in capsys.readouterr().err
 
 
-def test_target_that_is_a_file_gives_a_clear_message(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("target", ["file", "file/new/library"])
+def test_target_that_is_or_lies_in_a_file_gives_a_clear_message_before_the_search(
+    target: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "file").write_text("mine")
 
-    exit_code = nextrack(URL, "-o", str(tmp_path / "file"))
+    exit_code = nextrack(URL, "-o", str(tmp_path / target))
 
+    output, errors = capsys.readouterr()
     assert exit_code == 1
-    assert "Cannot use" in capsys.readouterr().err
+    assert "Cannot use" in errors
+    assert "[1/4]" not in output
     assert files_in(tmp_path) == {"file": "mine"}
 
 
@@ -1116,12 +1119,14 @@ def test_nothing_is_downloaded_unless_the_user_confirms(
     terminal.will_answer(*answers)
     youtube = FakeYouTube()
 
-    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=youtube, confirmed=False)
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path / "new" / "library"), youtube=youtube, confirmed=False
+    )
 
     output = capsys.readouterr().out
     assert exit_code == 0
     assert youtube.fetched == []
-    assert files_in(tmp_path) == {}
+    assert list(tmp_path.iterdir()) == []
     assert output.endswith("Nothing downloaded.\n")
 
 
