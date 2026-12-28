@@ -78,7 +78,7 @@ If different Tracks would get the same file name, only the first one is download
 
 A private Playlist can only be read with a login. nextrack takes it from a `browser.json`, the file in which [ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/setup/browser.html) keeps what your browser sends to YouTube Music:
 
-1. Open a private window, and log in to [YouTube Music](https://music.youtube.com) with the account that can see the Playlist.
+1. Open a private window, and log in to [YouTube Music](https://music.youtube.com) with the account that can see the Playlist. Log in to no other account in that window, and do not switch to another channel, because the downloads might not follow.
 2. Run `uvx ytmusicapi browser`, which asks for the request headers. ytmusicapi's guide linked above shows where to copy them.
 3. Close the private window without logging out. If you keep using the same session, YouTube soon replaces its cookies, and the file no longer works.
 
@@ -86,7 +86,7 @@ A private Playlist can only be read with a login. nextrack takes it from a `brow
 nextrack <playlist-url> --auth browser.json
 ```
 
-Both the Playlist and the audio are then fetched with this login. Even so, nextrack never changes the Playlist.
+Both the Playlist and the audio are then fetched with this login. The searches for Extended Mixes do not use it, so they stay out of your search history. Even with a login, nextrack never changes the Playlist.
 
 **Keep the file as safe as a password:** whoever has it can use your account. nextrack sends the cookies to YouTube only, over encrypted connections, and does not store them anywhere else. They expire at some point; then make a new file.
 

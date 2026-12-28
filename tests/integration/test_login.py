@@ -141,12 +141,14 @@ def logged_in_downloads(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
     return logged_in
 
 
+def nextrack(login: Path, output: Path, *options: str) -> int:
+    return main([URL, "--auth", str(login), "-o", str(output), *options])
+
+
 def test_private_playlist_is_read_and_downloaded_with_the_login(
     browser_json: Path, tmp_path: Path, internet: FakeInternet, logged_in_downloads: list[bool]
 ) -> None:
-    exit_code = main(
-        [URL, "--auth", str(browser_json), "-o", str(tmp_path), "--no-extended-search"]
-    )
+    exit_code = nextrack(browser_json, tmp_path, "--no-extended-search")
 
     assert exit_code == 0
     assert [file.name for file in tmp_path.iterdir()] == [SONG]
@@ -164,12 +166,24 @@ def test_playlist_is_only_read_even_with_a_login(
 ) -> None:
     before = browser_json.read_bytes()
 
-    main([URL, "--auth", str(browser_json), "-o", str(tmp_path), "--no-extended-search"])
+    nextrack(browser_json, tmp_path, "--no-extended-search")
 
     # Whatever changes something, such as browse/edit_playlist, has an address of its own.
     sent = {urlsplit(request.url or "").path for request in internet.requests if request.body}
     assert sent == {"/youtubei/v1/browse"}
     assert browser_json.read_bytes() == before
+
+
+def test_search_for_extended_mixes_does_not_use_the_login(
+    browser_json: Path, tmp_path: Path, internet: FakeInternet, logged_in_downloads: list[bool]
+) -> None:
+    # Otherwise it could end up in the search history of the account.
+    nextrack(browser_json, tmp_path)
+
+    asked = [request for request in internet.requests if request.body]
+    with_login = [str(request.body) for request in asked if "secret" in str(request.headers)]
+    assert len(with_login) == 1 < len(asked)
+    assert "PLprivate" in with_login[0]
 
 
 def test_youtube_lists_the_videos_of_a_private_playlist_with_the_login(
@@ -191,7 +205,7 @@ def test_login_does_not_follow_a_redirect_to_another_site(
 ) -> None:
     internet.redirects[host] = "https://consent.example.com/"
 
-    main([URL, "--auth", str(browser_json), "-o", str(tmp_path), "--no-extended-search"])
+    nextrack(browser_json, tmp_path, "--no-extended-search")
 
     assert "consent.example.com" in internet.hosts()
     assert all(map(is_youtube, internet.hosts_that_got_the_login()))
@@ -213,7 +227,7 @@ def test_message_about_a_playlist_that_is_missing_mentions_the_login(
     expired = {**BROWSER_JSON, "cookie": COOKIES.replace("secret1", "expired")}
     browser_json.write_text(json.dumps(expired))
 
-    exit_code = main([URL, "--auth", str(browser_json), "-o", str(tmp_path)])
+    exit_code = nextrack(browser_json, tmp_path)
 
     errors = capsys.readouterr().err
     assert exit_code == 1
@@ -249,7 +263,7 @@ def test_unusable_login_gives_a_clear_message_without_its_content(
 ) -> None:
     browser_json.write_bytes(content if isinstance(content, bytes) else content.encode())
 
-    exit_code = main([URL, "--auth", str(browser_json), "-o", str(tmp_path)])
+    exit_code = nextrack(browser_json, tmp_path)
 
     errors = capsys.readouterr().err
     assert exit_code == 1
@@ -263,7 +277,7 @@ def test_login_that_cannot_be_read_gives_a_clear_message(
 ) -> None:
     missing = tmp_path / "browser.json"
 
-    exit_code = main([URL, "--auth", str(missing), "-o", str(tmp_path)])
+    exit_code = nextrack(missing, tmp_path)
 
     assert exit_code == 1
     assert f"Cannot read {missing}: No such file or directory" in capsys.readouterr().err
@@ -284,7 +298,7 @@ def test_missing_network_gives_a_clear_message_with_a_login(
     headers = {name: value for name, value in BROWSER_JSON.items() if name != "x-goog-visitor-id"}
     browser_json.write_text(json.dumps(headers))
 
-    exit_code = main([URL, "--auth", str(browser_json), "-o", str(tmp_path)])
+    exit_code = nextrack(browser_json, tmp_path)
 
     assert exit_code == 1
     assert "Could not read the Playlist: no network" in capsys.readouterr().err
@@ -302,9 +316,7 @@ def test_everything_that_ytmusicapi_takes_works_for_downloads_as_well(
 ) -> None:
     browser_json.write_text(json.dumps(headers))
 
-    exit_code = main(
-        [URL, "--auth", str(browser_json), "-o", str(tmp_path), "--no-extended-search"]
-    )
+    exit_code = nextrack(browser_json, tmp_path, "--no-extended-search")
 
     assert exit_code == 0
     assert logged_in_downloads == [True]
@@ -317,7 +329,7 @@ def test_login_that_only_works_for_reading_the_playlist_is_mentioned(
     headers = {**BROWSER_JSON, "cookie": COOKIES.replace("LOGIN_INFO", "OTHER")}
     browser_json.write_text(json.dumps(headers))
 
-    main([URL, "--auth", str(browser_json), "-o", str(tmp_path)])
+    nextrack(browser_json, tmp_path)
 
     assert "Warning: " in (errors := capsys.readouterr().err)
     assert "LOGIN_INFO" in errors

@@ -15,7 +15,7 @@ from yt_dlp.utils import DownloadError, ExtractorError, bug_reports_message
 
 from nextrack.audio import Audio, AudioSettings, DownloadFailed, VideoUnplayable
 from nextrack.conversion import finish_audio
-from nextrack.loggers import Silence, WarningsOnly
+from nextrack.loggers import DownloadWarnings, Silence
 from nextrack.login import Login
 from nextrack.playlist import PlaylistUnreadable, Track, Video
 
@@ -35,7 +35,7 @@ class YouTube:
 
     def __init__(self, login: Login | None = None) -> None:
         self._login = login
-        self._logger = WarningsOnly()
+        self._logger = DownloadWarnings()
 
     def list_videos(self, playlist_id: str) -> list[Video]:
         options = {"extract_flat": True, "logger": Silence(), "color": "never"}

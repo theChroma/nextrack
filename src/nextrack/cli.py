@@ -12,7 +12,6 @@ from functools import cache
 from pathlib import Path
 from typing import Protocol
 
-from requests import RequestException
 from ytmusicapi import YTMusic
 
 from nextrack.audio import (
@@ -49,6 +48,7 @@ from nextrack.playlist import (
     VideoListing,
     playlist_id_from_url,
     read_playlist,
+    reading_a_playlist,
 )
 from nextrack.terminal import os_reason, print_error, someone_can_answer
 from nextrack.versions import SongSource
@@ -129,7 +129,8 @@ def main(
     failures = _Failures()
     exit_code = 0
     try:
-        youtube_music = _ReadingAlbumsOnce(youtube_music or _open_youtube_music(login))
+        youtube_music = youtube_music or _YouTubeMusic(login)
+        youtube_music = _ReadingAlbumsOnce(youtube_music)
         playlist = read_playlist(youtube_music, youtube, playlist_id)
         print(f"{playlist.title}: {_counted(len(playlist.tracks), 'Track', 'Tracks')}")
         settings = PlanSettings(
@@ -146,17 +147,7 @@ def main(
             args.output.mkdir(parents=True, exist_ok=True)
             exit_code = _download(plans, args, on_conflict, youtube_music, youtube, failures)
     except PlaylistNotReturned as error:
-        if login:
-            advice = (
-                f"Check the link, and that the account of {args.auth} can see the Playlist. "
-                "The login may also have expired; then make a new browser.json."
-            )
-        else:
-            advice = (
-                "Check the link, and that the Playlist is public or unlisted. "
-                "A private one needs a login, see --auth."
-            )
-        return _fail(f"{error} {advice}")
+        return _fail(f"{error} {_advice_on_access(args.auth)}")
     except PlaylistUnreadable as error:
         return _fail(str(error))
     except OSError as error:
@@ -171,13 +162,33 @@ def main(
     return exit_code
 
 
-def _open_youtube_music(login: Login | None) -> YTMusic:
-    """Raises PlaylistUnreadable."""
-    try:
-        return YTMusic(dict(login.headers) if login else None)
-    except RequestException as error:
-        # With a login it may already need the network here.
-        raise PlaylistUnreadable(f"Could not read the Playlist: {error}") from error
+def _advice_on_access(auth: Path | None) -> str:
+    if auth:
+        return (
+            f"Check the link, and that the account of {auth} can see the Playlist. "
+            "The login may also have expired; then make a new browser.json."
+        )
+    return (
+        "Check the link, and that the Playlist is public or unlisted. "
+        "A private one needs a login, see --auth."
+    )
+
+
+class _YouTubeMusic:
+    """Reads the Playlist with the login if there is one, but nothing else.
+
+    Otherwise the searches could end up in the search history of the account.
+    """
+
+    def __init__(self, login: Login | None) -> None:
+        """Raises PlaylistUnreadable."""
+        without_login = YTMusic()
+        self.search = without_login.search
+        self.get_album = without_login.get_album
+        with reading_a_playlist():
+            # With a login, ytmusicapi may already need the network here.
+            with_login = YTMusic(dict(login.headers)) if login else without_login
+        self.get_playlist = with_login.get_playlist
 
 
 def _parser() -> argparse.ArgumentParser:

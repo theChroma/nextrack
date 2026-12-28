@@ -175,16 +175,23 @@ class Playlist:
 
 
 def read_playlist(source: PlaylistSource, listing: VideoListing, playlist_id: str) -> Playlist:
-    try:
+    with reading_a_playlist():
         playlist = source.get_playlist(playlist_id, limit=None)
-    except (YTMusicError, RequestException) as error:
-        raise PlaylistUnreadable(f"Could not read the Playlist: {error}") from error
-    except UNEXPECTED_ANSWER as error:
-        raise PlaylistNotReturned("YouTube Music did not return this Playlist.") from error
     tracks = tuple(map(track_from_entry, playlist["tracks"]))
     if any(track.greyed_out or track.artists == _NO_NAME for track in tracks):
         tracks = _completed(tracks, listing.list_videos(playlist_id))
     return Playlist(playlist["title"], tracks)
+
+
+@contextmanager
+def reading_a_playlist() -> Iterator[None]:
+    """Turns whatever goes wrong into PlaylistUnreadable."""
+    try:
+        yield
+    except (YTMusicError, RequestException) as error:
+        raise PlaylistUnreadable(f"Could not read the Playlist: {error}") from error
+    except UNEXPECTED_ANSWER as error:
+        raise PlaylistNotReturned("YouTube Music did not return this Playlist.") from error
 
 
 # What YouTube Music now and then reports instead of the channel name.
