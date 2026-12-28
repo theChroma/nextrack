@@ -85,12 +85,17 @@ def test_every_format_gives_matching_content_and_extension(
     assert codecs(file) == [codec]
 
 
-@pytest.mark.parametrize("format", ["m4a", "mp3", "vorbis"])
-def test_better_quality_gives_a_bigger_file(format: str, sounds: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("source", "format"),
+    [("opus.webm", "m4a"), ("opus.webm", "mp3"), ("aac.m4a", "opus"), ("opus.webm", "vorbis")],
+)
+def test_better_quality_gives_a_bigger_file(
+    source: str, format: str, sounds: Path, tmp_path: Path
+) -> None:
     def size(quality: str) -> int:
         directory = tmp_path / quality
         directory.mkdir()
-        raw = Path(shutil.copy(sounds / "opus.webm", directory))
+        raw = Path(shutil.copy(sounds / source, directory))
         settings = AudioSettings(format, quality)
         return finish_audio(raw, TRACK, settings).file.stat().st_size
 

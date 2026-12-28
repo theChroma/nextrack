@@ -50,7 +50,7 @@ def _finish(raw: Path, track: Track, settings: AudioSettings, cover: Path | None
         extract = FFmpegExtractAudioPP(
             ytdl,
             _YTDLP_FORMATS.get(settings.format, settings.format),
-            settings.quality.rstrip("kK"),
+            _quality(settings),
         )
         original_codec = extract.get_audio_codec(str(raw))
         _, info = extract.run(info)
@@ -61,6 +61,15 @@ def _finish(raw: Path, track: Track, settings: AudioSettings, cover: Path | None
             thumbnails = [{"filepath": str(cover)}]
             _, info = EmbedThumbnailPP(ytdl).run(info | {"thumbnails": thumbnails})
     return Audio(Path(info["filepath"]), copied)
+
+
+def _quality(settings: AudioSettings) -> str:
+    quality = int(settings.quality.rstrip("kK"))
+    if settings.format == "opus" and quality <= 10:
+        # yt-dlp has no levels for Opus and ignores them. These bitrates are about those that
+        # its levels give MP3.
+        quality = 256 - 19 * quality
+    return str(quality)
 
 
 def _tags(track: Track) -> dict[str, str]:
