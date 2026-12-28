@@ -114,7 +114,7 @@ uv run pytest -m live   # tests against the real YouTube
 uv run mypy
 ```
 
-The Live tests workflow runs the tests against the real YouTube every Monday. It can also be started by hand.
+The Live tests workflow runs the tests against the real YouTube every Monday. It can also be started by hand. YouTube often blocks downloads by GitHub's servers. The tests that this affects are skipped, so run them on your own computer now and then.
 
 ### Release
 
