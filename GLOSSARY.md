@@ -12,6 +12,10 @@ _Avoid_: source list, queue
 A single entry of a Playlist, as it appears there.
 _Avoid_: song, video, item
 
+**Album Track**:
+A **Track** that YouTube Music assigns to an album. Any other Track, such as a music video or a user's upload, has neither an album nor a year.
+_Avoid_: song
+
 **Greyed-out Track**:
 A **Track** that YouTube Music shows in the Playlist but does not play. YouTube itself may still play it, in which case it can be downloaded all the same.
 _Avoid_: disabled track, hidden track
@@ -19,6 +23,10 @@ _Avoid_: disabled track, hidden track
 **Unavailable Track**:
 A **Greyed-out Track** that YouTube does not play either, so there is nothing to download. A Track whose download fails for any other reason is not unavailable.
 _Avoid_: dead track, missing track, failed track
+
+**Cover**:
+The picture an audio file carries. For an **Album Track** it is the square picture of the album, for any other **Track** the image YouTube shows for the video.
+_Avoid_: artwork, thumbnail (except in names taken from yt-dlp, such as `--no-embed-thumbnail`)
 
 **Extended Mix**:
 A longer version of a **Track** by the same artists, made for DJs, whose title differs from the Track's only by its **Extended Label**. A remix by someone else is a different recording, never an Extended Mix of the original.
