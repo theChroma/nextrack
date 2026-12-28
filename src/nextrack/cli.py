@@ -47,7 +47,7 @@ from nextrack.playlist import (
     playlist_id_from_url,
     read_playlist,
 )
-from nextrack.terminal import os_reason, print_error, someone_can_answer
+from nextrack.terminal import highlighted, os_reason, print_error, someone_can_answer
 from nextrack.versions import SongSource
 from nextrack.youtube import YouTube
 
@@ -288,7 +288,7 @@ def _show_plans(plans: Iterable[Plan], failures: "_Failures", *, dry_run: bool) 
             case Duplicate() | Download() | AlreadyThere():
                 shown = plan.track.label
                 if plan.preferred.label != plan.track.label:
-                    shown += f" -> {plan.preferred.label}"
+                    shown = highlighted(f"{shown} -> {plan.preferred.label}")
                     extended += 1
                 if isinstance(plan, Duplicate):
                     shown = f"Duplicate of {plan.first}: {shown}"

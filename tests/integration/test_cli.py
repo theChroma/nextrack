@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from yt_dlp.globals import WINDOWS_VT_MODE
 from ytmusicapi.exceptions import YTMusicServerError
 
 from nextrack.audio import (
@@ -1400,6 +1401,68 @@ def test_dry_run_shows_existing_files_and_asks_nothing(
     assert "1 Extended Mix, 0 Duplicates and 2 existing files found, nothing downloaded" in output
     assert set(files_in(tmp_path).values()) == {"mine"}
     assert terminal.unused_answers == ["unused"]
+
+
+@pytest.fixture
+def colors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Makes nextrack believe that the terminal, if there is one, shows colors."""
+    monkeypatch.delenv("NO_COLOR")
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setattr(WINDOWS_VT_MODE, "value", True)
+
+
+def shown_with_an_extended_mix(directory: Path, capsys: pytest.CaptureFixture[str]) -> list[str]:
+    """What a dry run says about a Track with an Extended Mix, a Duplicate and any other Track."""
+    nextrack(
+        URL,
+        "-o",
+        str(directory),
+        "--dry-run",
+        youtube_music=music_with(
+            playlist_entry("track", "No Scrubs", "Kevin McKay", "Giovi"),
+            playlist_entry("again", "No Scrubs", "Kevin McKay", "Giovi"),
+            playlist_entry("bar", "Bar", "A"),
+            finds_extended_mix=True,
+        ),
+    )
+    lines = capsys.readouterr().out.replace("\r", "\n").splitlines()
+    return [line for line in lines if line.startswith("[")]
+
+
+CHANGED = "Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)"
+
+
+def test_tracks_with_a_different_preferred_version_are_highlighted(
+    tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.will_answer()
+
+    assert shown_with_an_extended_mix(tmp_path, capsys) == [
+        f"[1/3] \033[32m{CHANGED}\033[0m",
+        f"[2/3] Duplicate of [1/3]: \033[32m{CHANGED}\033[0m",
+        "[3/3] A - Bar",
+    ]
+
+
+@pytest.mark.parametrize("variable", [("NO_COLOR", "1"), ("TERM", "dumb")])
+def test_nothing_is_highlighted_if_colors_are_not_wanted(
+    variable: tuple[str, str],
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv(*variable)
+    terminal.will_answer()
+
+    assert shown_with_an_extended_mix(tmp_path, capsys)[0] == f"[1/3] {CHANGED}"
+
+
+def test_nothing_is_highlighted_without_a_terminal(
+    tmp_path: Path, colors: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert shown_with_an_extended_mix(tmp_path, capsys)[0] == f"[1/3] {CHANGED}"
 
 
 @pytest.mark.parametrize("choice", ["ask", "skip", "replace"])

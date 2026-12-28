@@ -2,6 +2,9 @@
 
 import os
 import sys
+from contextlib import suppress
+
+from yt_dlp.utils import supports_terminal_sequences, windows_enable_vt_mode
 
 
 def someone_can_answer() -> bool:
@@ -17,6 +20,22 @@ def print_error(message: str) -> None:
 def os_reason(error: OSError) -> str:
     # The text of the exception itself is in the language of the system on Windows.
     return os.strerror(error.errno) if error.errno else str(error)
+
+
+def highlighted(text: str) -> str:
+    """The text in green, if the output goes to a terminal that shows colors."""
+    return f"\033[32m{text}\033[0m" if _shows_colors() else text
+
+
+def _shows_colors() -> bool:
+    # See https://no-color.org.
+    if os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
+        return False
+    if os.name == "nt":
+        # The classic Windows console only shows colors if asked to. Without a console this fails.
+        with suppress(Exception):
+            windows_enable_vt_mode()
+    return bool(supports_terminal_sequences(sys.stdout))
 
 
 _PROGRESS_WIDTH = 30

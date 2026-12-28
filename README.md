@@ -59,6 +59,8 @@ nextrack looks for the Extended Mix of a Track in its album first, and then amon
 [2/2] FISHER, Gotye, Chris Lake - Somebody
 ```
 
+In a terminal, Tracks for which you get a different version are shown in green. To switch the color off, set the environment variable `NO_COLOR` to `1`.
+
 nextrack remembers for 7 days what its searches found, so a download after a dry run does not search again. This includes searches that found no Extended Mix, but not those that failed. `--refresh` searches again, for example for an Extended Mix that has just been released. The Playlist itself is always read anew. The results are in `nextrack/searches.db` in your cache directory, which is `%LOCALAPPDATA%` on Windows and `~/.cache` elsewhere; you can delete the file at any time.
 
 ### Duplicates

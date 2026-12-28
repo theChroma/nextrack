@@ -14,3 +14,9 @@ def cache_directory(
     monkeypatch.setenv("XDG_CACHE_HOME", str(directory))
     monkeypatch.setenv("LOCALAPPDATA", str(directory))
     return directory
+
+
+@pytest.fixture(autouse=True)
+def no_colors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Makes the output the same whatever terminal the tests run in."""
+    monkeypatch.setenv("NO_COLOR", "1")
