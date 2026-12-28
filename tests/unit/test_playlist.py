@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from typing import Any
 
@@ -131,6 +132,27 @@ def test_track_without_an_album_has_no_year() -> None:
 def test_unreadable_album_is_reported() -> None:
     with pytest.raises(AlbumUnreadable):
         with_year(Albums(year="2024"), replace(TRACK, album_id="MPREb_other"))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        IndexError("Unable to find 0 using path [...]"),
+        json.JSONDecodeError("Expecting value", "<html>502 Bad Gateway</html>", 0),
+    ],
+)
+def test_album_in_an_unexpected_form_is_unreadable(error: Exception) -> None:
+    class Changed(Albums):
+        def get_album(self, browseId: str) -> dict[str, Any]:
+            raise error
+
+    with pytest.raises(AlbumUnreadable):
+        with_year(Changed(), TRACK)
+
+
+def test_album_with_an_unreadable_year_is_unreadable() -> None:
+    with pytest.raises(AlbumUnreadable):
+        with_year(Albums(title="Sientela", year="Album"), TRACK)
 
 
 def entry(video_id: str | None, title: str, artist: str = "Artist") -> dict[str, Any]:

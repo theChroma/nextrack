@@ -9,7 +9,14 @@ from typing import Any, Literal, Protocol
 from requests import RequestException
 from ytmusicapi.exceptions import YTMusicError
 
-from nextrack.playlist import AlbumSource, AlbumUnreadable, Track, track_from_entry, tracks_on_album
+from nextrack.playlist import (
+    UNEXPECTED_ANSWER,
+    AlbumSource,
+    AlbumUnreadable,
+    Track,
+    track_from_entry,
+    tracks_on_album,
+)
 
 
 class SearchFailed(Exception):
@@ -85,13 +92,12 @@ def _from_search(source: SongSource, track: Track) -> Track | None:
     # With a label, the search often finds the video but not the Extended Mix.
     query = f"{' '.join(track.artists)} {_without_labels(track.title)} Extended"
     try:
-        entries = source.search(query, filter="songs")
-    except KeyError:
-        # As with Playlists, the response just lacks the contents.
-        raise SearchFailed(track, "YouTube Music did not return any results.") from None
+        candidates = [track_from_entry(entry) for entry in source.search(query, filter="songs")]
     except (YTMusicError, RequestException) as error:
         raise SearchFailed(track, error) from error
-    return _longest_extended_mix(map(track_from_entry, entries), track)
+    except UNEXPECTED_ANSWER as error:
+        raise SearchFailed(track, "YouTube Music did not return any results.") from error
+    return _longest_extended_mix(candidates, track)
 
 
 def _longest_extended_mix(candidates: Iterable[Track], track: Track) -> Track | None:

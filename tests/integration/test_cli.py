@@ -133,6 +133,11 @@ def files_in(directory: Path) -> dict[str, str]:
     }
 
 
+def failure_summary(errors: str) -> str:
+    """What nextrack says at the end of a run in which a single Track failed."""
+    return errors.split("1 Track failed:\n")[1]
+
+
 def test_extended_mix_is_downloaded_under_its_own_name(tmp_path: Path) -> None:
     youtube_music = FakeYouTubeMusic(finds_extended_mix=True)
 
@@ -175,7 +180,7 @@ def test_track_whose_search_failed_is_not_downloaded_as_it_is(
     assert exit_code == 1
     assert set(files_in(tmp_path)) == {SONG, USER_UPLOAD, GREYED_OUT}
     assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
-    summary = errors.split("1 Track failed:\n")[1]
+    summary = failure_summary(errors)
     assert (
         "[2/4] Could not search for an Extended Mix of FISHER, Gotye, Chris Lake - Somebody: "
         "Server returned HTTP 503: Service Unavailable." in summary
@@ -195,7 +200,7 @@ def test_track_whose_extended_mix_cannot_be_downloaded_is_not_downloaded_as_it_i
 
     assert exit_code == 1
     assert set(files_in(tmp_path)) == {SONG, MUSIC_VIDEO, USER_UPLOAD}
-    summary = capsys.readouterr().err.split("1 Track failed:\n")[1]
+    summary = failure_summary(capsys.readouterr().err)
     assert "[4/4] Download failed: Kevin McKay, Giovi - No Scrubs (Extended Mix) (HTTP" in summary
 
 
@@ -231,7 +236,7 @@ def test_dry_run_goes_on_after_a_failed_search(
     assert "[1/4] David Novacek" in output
     assert "[2/4]" not in output
     assert "[4/4] Kevin McKay" in output
-    summary = errors.split("1 Track failed:\n")[1]
+    summary = failure_summary(errors)
     assert "[2/4] Could not search for an Extended Mix of FISHER" in summary
     assert "--dry-run" in summary.split("To try again, run:")[1]
 
@@ -452,7 +457,7 @@ def test_greyed_out_track_that_youtube_plays_may_fail_like_any_other(
 
     output, errors = capsys.readouterr()
     assert "Not available" not in output
-    assert "[4/4] Download failed: Kevin McKay" in errors.split("1 Track failed:\n")[1]
+    assert "[4/4] Download failed: Kevin McKay" in failure_summary(errors)
 
 
 def test_track_that_is_not_greyed_out_fails_if_youtube_does_not_play_it(
@@ -460,7 +465,7 @@ def test_track_that_is_not_greyed_out_fails_if_youtube_does_not_play_it(
 ) -> None:
     nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(unplayable="cS-kmwDhBAQ"))
 
-    assert "[2/4] Download failed: FISHER" in capsys.readouterr().err.split("1 Track failed:\n")[1]
+    assert "[2/4] Download failed: FISHER" in failure_summary(capsys.readouterr().err)
 
 
 def test_files_go_to_the_current_directory_by_default(
@@ -499,7 +504,7 @@ def test_failed_download_is_reported_at_the_end_and_the_others_go_on(
     assert exit_code == 1
     assert set(files_in(tmp_path)) == {SONG, USER_UPLOAD, GREYED_OUT}
     assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
-    summary = errors.split("1 Track failed:\n")[1]
+    summary = failure_summary(errors)
     assert (
         "[2/4] Download failed: FISHER, Gotye, Chris Lake - Somebody (HTTP Error 403: Forbidden)"
         in summary
@@ -521,7 +526,7 @@ def test_run_goes_on_if_a_file_cannot_be_saved(
     assert files_in(tmp_path)["FISHER"] == "mine"
     assert "Kevin McKay/greyed-out.m4a" in files_in(tmp_path)
     assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
-    summary = errors.split("1 Track failed:\n")[1]
+    summary = failure_summary(errors)
     assert "[2/4] Could not save the file: FISHER, Gotye, Chris Lake - Somebody (" in summary
 
 
@@ -546,9 +551,9 @@ def test_command_to_run_again_can_be_pasted_into_a_terminal(
 
     lines = capsys.readouterr().err.splitlines()
     command = lines[lines.index("To try again, run:") + 1].strip()
-    q = QUOTE
     assert command == (
-        f"nextrack {q}{url}{q} -o {q}my music{q} --filename-template {q}%(title)s{q} --format=mp3"
+        f"nextrack {QUOTE}{url}{QUOTE} -o {QUOTE}my music{QUOTE} "
+        f"--filename-template {QUOTE}%(title)s{QUOTE} --format=mp3"
     )
 
 
@@ -571,6 +576,23 @@ def test_second_run_only_downloads_what_failed(tmp_path: Path) -> None:
 
     assert exit_code == 0
     assert [track.video_id for track, _ in youtube.fetched] == ["cS-kmwDhBAQ"]
+
+
+def test_failures_are_listed_even_if_the_user_stops_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Stopped(FakeYouTube):
+        def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
+            if track.greyed_out:
+                raise KeyboardInterrupt
+            return super().fetch(track, settings, directory)
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), youtube=Stopped(broken="cS-kmwDhBAQ"))
+
+    errors = capsys.readouterr().err
+    assert exit_code == 1
+    assert "Stopped. Files downloaded so far are kept." in errors
+    assert "Somebody" in failure_summary(errors)
 
 
 UPDATE = "uv tool upgrade nextrack"
@@ -715,7 +737,7 @@ def test_track_whose_audio_cannot_be_converted_is_not_called_unavailable(
     assert "Not available" not in output
     assert (
         "[4/4] Conversion failed: Kevin McKay, Giovi - No Scrubs "
-        "(Cannot turn the audio into m4a: Invalid data)" in errors.split("1 Track failed:\n")[1]
+        "(Cannot turn the audio into m4a: Invalid data)" in failure_summary(errors)
     )
 
 

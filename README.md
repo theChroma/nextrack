@@ -63,7 +63,7 @@ These fields are known: `id`, `title`, `artist` (all of them, separated by comma
 
 ### Failures
 
-If a search or a download fails, nextrack goes on with the next Track. At the end it lists the Tracks that failed with the reasons, shows the command to run again, and exits with code 1. The second run skips the files that are already there, so it only downloads what is missing. If the search for the Extended Mix or its download fails, you do not get the normal version instead.
+If a search or a download fails, nextrack goes on with the next Track. At the end it lists the Tracks that failed with the reasons, shows the command to run again, and exits with code 1. The second run skips the files that are already there, so it only downloads what is missing. If the search for the Extended Mix or its download fails, you do not get the Track itself instead.
 
 YouTube changes often. If downloads keep failing, an update might help:
 
@@ -71,7 +71,7 @@ YouTube changes often. If downloads keep failing, an update might help:
 uv tool upgrade nextrack
 ```
 
-A Track that YouTube does not play at all is reported as not available rather than as failed, because running nextrack again would not help. The exit code is 1 in that case, too.
+A Track that YouTube Music shows greyed out, and that YouTube does not play either, is reported as not available rather than as failed, because running nextrack again would not help. The exit code is 1 in that case, too.
 
 ## Develop
 

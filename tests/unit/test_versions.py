@@ -1,5 +1,6 @@
 """Which version of a Track nextrack prefers, and which versions it takes for the same."""
 
+import json
 from dataclasses import replace
 from typing import Any
 
@@ -366,13 +367,40 @@ def test_failed_search_is_reported(wanted: Track) -> None:
         preferred_version(Unreachable(), wanted)
 
 
-def test_answer_without_the_expected_contents_is_reported_as_a_failed_search() -> None:
+@pytest.mark.parametrize(
+    "error",
+    [
+        KeyError("Unable to find 'contents' using path [...]"),
+        IndexError("Unable to find 0 using path [...]"),
+        # ytmusicapi reads the answer before it looks at the status, even if that is an error page.
+        json.JSONDecodeError("Expecting value", "<html>502 Bad Gateway</html>", 0),
+    ],
+)
+def test_answer_without_the_expected_contents_is_reported_as_a_failed_search(
+    error: Exception,
+) -> None:
     class Changed(FakeYouTubeMusic):
         def search(self, query: str, filter: str) -> list[dict[str, Any]]:
-            raise KeyError("Unable to find 'contents' using path [...]")
+            raise error
 
     with pytest.raises(SearchFailed, match="YouTube Music did not return any results"):
         preferred_version(Changed(), track("Foo"))
+
+
+def test_incomplete_result_is_reported_as_a_failed_search() -> None:
+    result = song("Foo (Extended Mix)")
+    del result["videoId"]
+
+    with pytest.raises(SearchFailed):
+        preferred_version(FakeYouTubeMusic(result), track("Foo"))
+
+
+def test_incomplete_album_is_reported_as_a_failed_search() -> None:
+    entry = song("Foo (Extended Mix)")
+    del entry["videoId"]
+
+    with pytest.raises(SearchFailed):
+        preferred_version(FakeYouTubeMusic(album=[entry]), album_track("Foo"))
 
 
 def same(one: Track, other: Track) -> bool:

@@ -88,11 +88,27 @@ def _extract(ytdl: YoutubeDL, video_id: str, *, download: bool) -> dict[str, Any
         url = f"https://www.youtube.com/watch?v={video_id}"
         return dict(ytdl.extract_info(url, download=download))
     except DownloadError as error:
-        # If the network is to blame, this is the network error instead. An unexpected error means
-        # that yt-dlp did not understand the answer, which says nothing about the video.
-        cause = error.exc_info[1] if error.exc_info else None
-        unplayable = isinstance(cause, ExtractorError) and cause.expected
-        raise (VideoUnplayable if unplayable else DownloadFailed)(_reason(error)) from error
+        kind = VideoUnplayable if _is_about_the_video(error) else DownloadFailed
+        raise kind(_reason(error)) from error
+    except Exception as error:
+        # yt-dlp passes on whatever else goes wrong, for example if YouTube changed something.
+        raise DownloadFailed(f"yt-dlp failed: {error!r}") from error
+
+
+# Parts of the reasons that yt-dlp gives in the same way as "Video unavailable".
+_NOT_ABOUT_THE_VIDEO = ("not a bot", "captcha", "try again later", "Requested format")
+
+
+def _is_about_the_video(error: DownloadError) -> bool:
+    """Whether YouTube does not play the video, rather than anything else going wrong."""
+    # If the network is to blame, this is the network error instead. An unexpected error means
+    # that yt-dlp did not understand the answer.
+    cause = error.exc_info[1] if error.exc_info else None
+    return (
+        isinstance(cause, ExtractorError)
+        and cause.expected
+        and not any(part in str(cause) for part in _NOT_ABOUT_THE_VIDEO)
+    )
 
 
 def _album_cover(ytdl: YoutubeDL, track: Track, directory: Path) -> Path | None:

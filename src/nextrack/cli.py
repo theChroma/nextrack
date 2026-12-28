@@ -93,23 +93,24 @@ def main(
     youtube_music = _ReadingAlbumsOnce(youtube_music or YTMusic())
     youtube = youtube or YouTube()
     failures = _Failures()
-    unavailable = 0
+    exit_code = 0
     try:
         playlist = read_playlist(youtube_music, youtube, playlist_id)
         if args.dry_run:
             _show_preferred_versions(playlist, args, youtube_music, failures)
         else:
             args.output.mkdir(parents=True, exist_ok=True)
-            unavailable = _download(playlist, args, youtube_music, youtube, failures)
+            exit_code = _download(playlist, args, youtube_music, youtube, failures)
     except PlaylistUnreadable as error:
         return _fail(str(error))
     except OSError as error:
         return _fail(f"Cannot use {args.output}: {_reason(error)}")
     except KeyboardInterrupt:
-        return _fail("Stopped. Files downloaded so far are kept.")
+        exit_code = _fail("Stopped. Files downloaded so far are kept.")
     if failures:
         failures.show(argv)
-    return 1 if failures or unavailable else 0
+        exit_code = 1
+    return exit_code
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -244,7 +245,7 @@ def _download(
     youtube: AudioSource,
     failures: "_Failures",
 ) -> int:
-    """Returns the number of Unavailable Tracks."""
+    """Returns the exit code if there are no failures."""
     mention_quality = args.audio_quality is not None
     year_in_name = contains_year(args.filename_template)
     total = len(playlist.tracks)
@@ -286,20 +287,17 @@ def _download(
             audio = save_audio(youtube, preferred, settings, target)
         except ConversionFailed as error:
             failures.add(f"{position} Conversion failed: {preferred.label} ({error})")
-            earlier.add(preferred, number)
         except OSError as error:
             failures.add(f"{position} Could not save the file: {preferred.label} ({_reason(error)})")
-            earlier.add(preferred, number)
         except DownloadFailed as error:
             if preferred.greyed_out and isinstance(error, VideoUnplayable):
                 print(f"{position} Not available: {preferred.label} ({error})")
                 unavailable += 1
                 continue
-            failures.add(f"{position} Download failed: {preferred.label} ({error})")
-            failures.update_might_help = True
-            earlier.add(preferred, number)
+            failures.add(
+                f"{position} Download failed: {preferred.label} ({error})", update_might_help=True
+            )
         else:
-            earlier.add(preferred, number)
             downloaded += 1
             if mention_quality and audio.copied:
                 print(
@@ -307,11 +305,12 @@ def _download(
                     "as for this Track."
                 )
                 mention_quality = False
+        earlier.add(preferred, number)
     print(
         f"Done: {downloaded} downloaded, {skipped} already there, {unavailable} not available, "
         f"{_counted(duplicates, 'Duplicate', 'Duplicates')}, {len(failures)} failed"
     )
-    return unavailable
+    return 1 if unavailable else 0
 
 
 class _Failures:
@@ -319,21 +318,22 @@ class _Failures:
 
     def __init__(self) -> None:
         self._messages: list[str] = []
-        self.update_might_help = False
+        self._update_might_help = False
 
     def __len__(self) -> int:
         return len(self._messages)
 
-    def add(self, message: str) -> None:
+    def add(self, message: str, *, update_might_help: bool = False) -> None:
         _print_error(message)
         self._messages.append(message)
+        self._update_might_help |= update_might_help
 
     def show(self, argv: Sequence[str]) -> None:
         _print_error(f"\n{_counted(len(self), 'Track', 'Tracks')} failed:")
         for message in self._messages:
             _print_error(f"  {message}")
         _print_error(f"To try again, run:\n  {_command(argv)}")
-        if self.update_might_help:
+        if self._update_might_help:
             _print_error(
                 "YouTube changes often, so an update might help:\n  uv tool upgrade nextrack"
             )
@@ -369,7 +369,7 @@ def _with_year_if_known(youtube_music: AlbumSource, track: Track) -> Track:
     try:
         return with_year(youtube_music, track)
     except AlbumUnreadable as error:
-        print(f"Warning: No year for {track.label}: {error}", file=sys.stderr)
+        _print_error(f"Warning: No year for {track.label}: {error}")
         return track
 
 
@@ -385,5 +385,5 @@ def _print_error(message: str) -> None:
 
 
 def _fail(message: str) -> int:
-    print(f"nextrack: {message}", file=sys.stderr)
+    _print_error(f"nextrack: {message}")
     return 1

@@ -1,12 +1,21 @@
 """Reading a Playlist, and the albums of its Tracks, from YouTube Music."""
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 from urllib.parse import parse_qs, urlsplit
 
 from requests import RequestException
 from ytmusicapi.exceptions import YTMusicError
+
+
+UNEXPECTED_ANSWER = (LookupError, TypeError, ValueError, AttributeError)
+"""What reading an answer of YouTube Music raises if it has another form than expected.
+
+ytmusicapi has no error of its own for this. It also happens if the answer is just an error page.
+"""
 
 
 class InvalidPlaylistUrl(Exception):
@@ -119,7 +128,8 @@ def with_year(source: AlbumSource, track: Track) -> Track:
     """
     if track.album_id is None:
         return track
-    return replace(track, year=_year(_read_album(source, track.album_id)))
+    with _reading_an_album():
+        return replace(track, year=_year(source.get_album(track.album_id)))
 
 
 def tracks_on_album(source: AlbumSource, album_id: str) -> tuple[Track, ...]:
@@ -127,24 +137,26 @@ def tracks_on_album(source: AlbumSource, album_id: str) -> tuple[Track, ...]:
 
     Raises AlbumUnreadable.
     """
-    album = _read_album(source, album_id)
-    # What all of them have in common is only given once, for the album.
-    common = {
-        "album": {"name": album["title"], "id": album_id},
-        "thumbnails": album["thumbnails"],
-    }
-    tracks = [track_from_entry({**entry, **common}) for entry in album["tracks"]]
-    return tuple(replace(track, year=_year(album)) for track in tracks)
+    with _reading_an_album():
+        album = source.get_album(album_id)
+        # What all of them have in common is only given once, for the album.
+        common = {
+            "album": {"name": album["title"], "id": album_id},
+            "thumbnails": album["thumbnails"],
+        }
+        tracks = [track_from_entry({**entry, **common}) for entry in album["tracks"]]
+        return tuple(replace(track, year=_year(album)) for track in tracks)
 
 
-def _read_album(source: AlbumSource, album_id: str) -> dict[str, Any]:
+@contextmanager
+def _reading_an_album() -> Iterator[None]:
+    """Turns whatever goes wrong into AlbumUnreadable."""
     try:
-        return source.get_album(album_id)
-    except KeyError:
-        # As with Playlists, the response just lacks the contents.
-        raise AlbumUnreadable("YouTube Music did not return the album.") from None
+        yield
     except (YTMusicError, RequestException) as error:
         raise AlbumUnreadable(str(error)) from error
+    except UNEXPECTED_ANSWER as error:
+        raise AlbumUnreadable("YouTube Music did not return the album.") from error
 
 
 def _year(album: dict[str, Any]) -> int | None:
