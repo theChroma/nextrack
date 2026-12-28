@@ -7,7 +7,7 @@ import re
 import shlex
 import shutil
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Protocol
@@ -20,24 +20,35 @@ from nextrack.audio import (
     AudioSource,
     ConversionFailed,
     DownloadFailed,
-    VideoUnplayable,
     save_audio,
 )
-from nextrack.filenames import InvalidTemplate, check_template, contains_year, file_name
+from nextrack.filenames import InvalidTemplate, check_template, contains_year
+from nextrack.planning import (
+    AlreadyThere,
+    Download,
+    Duplicate,
+    Failed,
+    Plan,
+    PlanSettings,
+    Unavailable,
+    download_failure,
+    os_reason,
+    plan_downloads,
+    save_failure,
+    with_year_if_known,
+)
 from nextrack.playlist import (
     AlbumSource,
-    AlbumUnreadable,
     InvalidPlaylistUrl,
     Playlist,
     PlaylistSource,
     PlaylistUnreadable,
-    Track,
     VideoListing,
     playlist_id_from_url,
     read_playlist,
-    with_year,
 )
-from nextrack.versions import EarlierVersions, SearchFailed, SongSource, preferred_version
+from nextrack.terminal import print_error, someone_can_answer
+from nextrack.versions import SongSource
 from nextrack.youtube import YouTube
 
 
@@ -60,6 +71,7 @@ class _Arguments(argparse.Namespace):
     embed_metadata: bool
     embed_thumbnail: bool
     extended_search: bool
+    on_conflict: str
     dry_run: bool
 
 
@@ -90,21 +102,33 @@ def main(
                 "and make sure it is on your PATH."
             )
 
+    on_conflict = args.on_conflict
+    if on_conflict == "ask" and not someone_can_answer():
+        on_conflict = "skip"
     youtube_music = _ReadingAlbumsOnce(youtube_music or YTMusic())
     youtube = youtube or YouTube()
     failures = _Failures()
     exit_code = 0
     try:
         playlist = read_playlist(youtube_music, youtube, playlist_id)
+        print(f"{playlist.title}: {_counted(len(playlist.tracks), 'Track', 'Tracks')}")
+        settings = PlanSettings(
+            args.output,
+            args.format,
+            args.filename_template,
+            args.extended_search,
+            on_conflict,
+        )
+        plans = plan_downloads(playlist, settings, youtube_music, youtube)
         if args.dry_run:
-            _show_preferred_versions(playlist, args, youtube_music, failures)
+            _show_plan(playlist, plans, failures)
         else:
             args.output.mkdir(parents=True, exist_ok=True)
-            exit_code = _download(playlist, args, youtube_music, youtube, failures)
+            exit_code = _download(playlist, plans, args, youtube_music, youtube, failures)
     except PlaylistUnreadable as error:
         return _fail(str(error))
     except OSError as error:
-        return _fail(f"Cannot use {args.output}: {_reason(error)}")
+        return _fail(f"Cannot use {args.output}: {os_reason(error)}")
     except KeyboardInterrupt:
         exit_code = _fail("Stopped. Files downloaded so far are kept.")
     if failures:
@@ -170,10 +194,18 @@ def _parser() -> argparse.ArgumentParser:
         help="do not search for Extended Mixes; download each Track as it is",
     )
     parser.add_argument(
+        "--on-conflict",
+        choices=("ask", "skip", "replace"),
+        default="ask",
+        help="what to do with files that already exist; ask does so before the first download, "
+        "and skips them if there is no terminal (default: ask)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="show which version of each Track would be downloaded and which Tracks are "
-        "Duplicates, but download nothing",
+        help="show which version of each Track would be downloaded, which Tracks are Duplicates, "
+        "which files already exist and which Tracks would get the same file name, but download "
+        "nothing and ask nothing",
     )
     return parser
 
@@ -202,101 +234,108 @@ class _ReadingAlbumsOnce:
         self.get_album = cache(source.get_album)
 
 
-def _show_preferred_versions(
-    playlist: Playlist, args: _Arguments, youtube_music: SongSource, failures: "_Failures"
+def _show_plan(
+    playlist: Playlist, plans: Iterable[Plan], failures: "_Failures"
 ) -> None:
     total = len(playlist.tracks)
-    print(f"{playlist.title}: {total} Tracks")
-    extended = duplicates = 0
-    earlier = EarlierVersions()
-    for number, track in enumerate(playlist.tracks, start=1):
-        position = f"[{number}/{total}]"
-        try:
-            preferred = _version_to_download(args, youtube_music, track)
-        except SearchFailed as error:
-            failures.add(f"{position} {error}")
-            continue
-        shown = track.label
-        if preferred != track:
-            shown += f" -> {preferred.label}"
-            extended += 1
-        if first := earlier.duplicate_of(preferred):
-            print(f"{position} Duplicate of [{first}/{total}]: {shown}", flush=True)
-            duplicates += 1
-            continue
-        print(f"{position} {shown}", flush=True)
-        # An Unavailable Track gets no file, so a later one can step in for it.
-        if preferred.video_id is not None:
-            earlier.add(preferred, number)
+    extended = duplicates = existing = 0
+    for plan in plans:
+        position = f"[{plan.number}/{total}]"
+        match plan:
+            case Failed():
+                failures.add(f"{position} {plan.reason}", plan.update_might_help)
+            case Unavailable():
+                print(f"{position} Not available: {plan.preferred.label} ({plan.reason})")
+            case Duplicate() | Download() | AlreadyThere():
+                shown = plan.track.label
+                if plan.preferred.label != plan.track.label:
+                    shown += f" -> {plan.preferred.label}"
+                    extended += 1
+                if isinstance(plan, Duplicate):
+                    shown = f"Duplicate of [{plan.first}/{total}]: {shown}"
+                    duplicates += 1
+                elif isinstance(plan, AlreadyThere) or plan.exists:
+                    shown += f" (already exists: {plan.name})"
+                    existing += 1
+                print(f"{position} {shown}", flush=True)
     print(
-        f"Dry run: {_counted(extended, 'Extended Mix', 'Extended Mixes')} and "
-        f"{_counted(duplicates, 'Duplicate', 'Duplicates')} found, nothing downloaded"
+        f"Dry run: {_counted(extended, 'Extended Mix', 'Extended Mixes')}, "
+        f"{_counted(duplicates, 'Duplicate', 'Duplicates')} and "
+        f"{_counted(existing, 'existing file', 'existing files')} found, nothing downloaded"
     )
-
-
-def _version_to_download(args: _Arguments, youtube_music: SongSource, track: Track) -> Track:
-    return preferred_version(youtube_music, track) if args.extended_search else track
 
 
 def _download(
     playlist: Playlist,
+    plans: Iterable[Plan],
     args: _Arguments,
-    youtube_music: SongSource,
+    youtube_music: AlbumSource,
     youtube: AudioSource,
     failures: "_Failures",
 ) -> int:
     """Returns the exit code if there are no failures."""
-    mention_quality = args.audio_quality is not None
-    year_in_name = contains_year(args.filename_template)
     total = len(playlist.tracks)
-    print(f"{playlist.title}: {total} Tracks")
     downloaded = skipped = unavailable = duplicates = 0
-    # Without the Unavailable Tracks, because a later Track can step in for them.
-    earlier = EarlierVersions()
-    for number, track in enumerate(playlist.tracks, start=1):
-        position = f"[{number}/{total}]"
-        try:
-            preferred = _version_to_download(args, youtube_music, track)
-        except SearchFailed as error:
-            failures.add(f"{position} {error}")
-            continue
-        if first := earlier.duplicate_of(preferred):
-            print(f"{position} Duplicate of [{first}/{total}], skipped: {track.label}")
-            duplicates += 1
-            continue
-        try:
-            format = args.format
-            if format == "best":
-                format = youtube.best_format(_require_video(preferred))
-            if year_in_name:
-                preferred = _with_year_if_known(youtube_music, preferred)
-            name = file_name(preferred, EXTENSIONS[format], args.filename_template)
-            target = args.output / name
-            if target.exists():
-                print(f"{position} Already exists, skipped: {name}")
-                earlier.add(preferred, number)
+
+    def report(plan: Unavailable | Failed) -> None:
+        nonlocal unavailable
+        position = f"[{plan.number}/{total}]"
+        if isinstance(plan, Failed):
+            failures.add(f"{position} {plan.reason}", plan.update_might_help)
+        else:
+            print(f"{position} Not available: {plan.preferred.label} ({plan.reason})")
+            unavailable += 1
+
+    downloads: list[Download] = []
+    for plan in plans:
+        match plan:
+            case Download():
+                downloads.append(plan)
+            case AlreadyThere():
+                print(f"[{plan.number}/{total}] Already exists, skipped: {plan.name}")
                 skipped += 1
-                continue
-            _require_video(preferred)
-            print(f"{position} Downloading: {name}", flush=True)
-            if args.embed_metadata and not year_in_name:
-                preferred = _with_year_if_known(youtube_music, preferred)
-            settings = AudioSettings(
-                format, args.audio_quality or "0", args.embed_metadata, args.embed_thumbnail
+            case Duplicate():
+                print(
+                    f"[{plan.number}/{total}] Duplicate of [{plan.first}/{total}], skipped: "
+                    f"{plan.track.label}"
+                )
+                duplicates += 1
+            case _:
+                report(plan)
+
+    conflicts = [plan for plan in downloads if plan.exists]
+    if args.on_conflict == "ask":
+        if conflicts:
+            to_replace = _ask_what_to_replace(conflicts, total)
+            for plan in conflicts:
+                if plan.number not in to_replace:
+                    print(f"[{plan.number}/{total}] Already exists, skipped: {plan.name}")
+                    downloads.remove(plan)
+                    skipped += 1
+        elif skipped and not someone_can_answer():
+            print(
+                "Note: Existing files are skipped, because there is no terminal to ask in. "
+                "Use --on-conflict replace to replace them."
             )
-            audio = save_audio(youtube, preferred, settings, target)
+
+    mention_quality = args.audio_quality is not None
+    for plan in downloads:
+        position = f"[{plan.number}/{total}]"
+        print(f"{position} Downloading: {plan.name}", flush=True)
+        preferred = plan.preferred
+        if args.embed_metadata and not contains_year(args.filename_template):
+            preferred = with_year_if_known(youtube_music, preferred)
+        settings = AudioSettings(
+            plan.format, args.audio_quality or "0", args.embed_metadata, args.embed_thumbnail
+        )
+        try:
+            audio = save_audio(youtube, preferred, settings, plan.target, replace=plan.exists)
         except ConversionFailed as error:
             failures.add(f"{position} Conversion failed: {preferred.label} ({error})")
         except OSError as error:
-            failures.add(f"{position} Could not save the file: {preferred.label} ({_reason(error)})")
+            report(save_failure(plan.number, preferred, error))
         except DownloadFailed as error:
-            if preferred.greyed_out and isinstance(error, VideoUnplayable):
-                print(f"{position} Not available: {preferred.label} ({error})")
-                unavailable += 1
-                continue
-            failures.add(
-                f"{position} Download failed: {preferred.label} ({error})", update_might_help=True
-            )
+            report(download_failure(plan.number, preferred, error))
         else:
             downloaded += 1
             if mention_quality and audio.copied:
@@ -305,12 +344,53 @@ def _download(
                     "as for this Track."
                 )
                 mention_quality = False
-        earlier.add(preferred, number)
     print(
         f"Done: {downloaded} downloaded, {skipped} already there, {unavailable} not available, "
         f"{_counted(duplicates, 'Duplicate', 'Duplicates')}, {len(failures)} failed"
     )
     return 1 if unavailable else 0
+
+
+_ANSWERS = {
+    "": "skip",
+    "s": "skip",
+    "skip": "skip",
+    "r": "replace",
+    "replace": "replace",
+    "sa": "skip all",
+    "skip all": "skip all",
+    "ra": "replace all",
+    "replace all": "replace all",
+}
+
+
+def _ask_what_to_replace(conflicts: Sequence[Download], total: int) -> set[int]:
+    """The numbers of the Tracks whose existing file the user wants to replace."""
+    print(f"{_counted(len(conflicts), 'file', 'files')} already there. Your choices for each:")
+    print("  s   skip (default)")
+    print("  r   replace")
+    print("  sa  skip this and all remaining")
+    print("  ra  replace this and all remaining")
+    to_replace: set[int] = set()
+    for index, plan in enumerate(conflicts):
+        answer = None
+        while answer is None:
+            try:
+                reply = input(f"[{plan.number}/{total}] Already exists: {plan.name} [S/r/sa/ra] ")
+            except EOFError:
+                print("\nNo answer, so the remaining files are skipped.")
+                return to_replace
+            except KeyboardInterrupt:
+                print()
+                raise
+            answer = _ANSWERS.get(" ".join(reply.lower().split()))
+        if answer == "skip all":
+            break
+        if answer == "replace all":
+            return to_replace | {remaining.number for remaining in conflicts[index:]}
+        if answer == "replace":
+            to_replace.add(plan.number)
+    return to_replace
 
 
 class _Failures:
@@ -323,18 +403,18 @@ class _Failures:
     def __len__(self) -> int:
         return len(self._messages)
 
-    def add(self, message: str, *, update_might_help: bool = False) -> None:
-        _print_error(message)
+    def add(self, message: str, update_might_help: bool = False) -> None:
+        print_error(message)
         self._messages.append(message)
         self._update_might_help |= update_might_help
 
     def show(self, argv: Sequence[str]) -> None:
-        _print_error(f"\n{_counted(len(self), 'Track', 'Tracks')} failed:")
+        print_error(f"\n{_counted(len(self), 'Track', 'Tracks')} failed:")
         for message in self._messages:
-            _print_error(f"  {message}")
-        _print_error(f"To try again, run:\n  {_command(argv)}")
+            print_error(f"  {message}")
+        print_error(f"To try again, run:\n  {_command(argv)}")
         if self._update_might_help:
-            _print_error(
+            print_error(
                 "YouTube changes often, so an update might help:\n  uv tool upgrade nextrack"
             )
 
@@ -359,31 +439,6 @@ def _counted(number: int, singular: str, plural: str) -> str:
     return f"{number} {singular if number == 1 else plural}"
 
 
-def _require_video(track: Track) -> str:
-    if track.video_id is None:
-        raise VideoUnplayable("YouTube does not play it either")
-    return track.video_id
-
-
-def _with_year_if_known(youtube_music: AlbumSource, track: Track) -> Track:
-    try:
-        return with_year(youtube_music, track)
-    except AlbumUnreadable as error:
-        _print_error(f"Warning: No year for {track.label}: {error}")
-        return track
-
-
-def _reason(error: OSError) -> str:
-    # The text of the exception itself is in the language of the system on Windows.
-    return os.strerror(error.errno) if error.errno else str(error)
-
-
-def _print_error(message: str) -> None:
-    # Otherwise the two come in the wrong order if both go to the same file.
-    sys.stdout.flush()
-    print(message, file=sys.stderr, flush=True)
-
-
 def _fail(message: str) -> int:
-    _print_error(f"nextrack: {message}")
+    print_error(f"nextrack: {message}")
     return 1

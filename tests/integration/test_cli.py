@@ -113,6 +113,26 @@ def ffmpeg_installed(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pyte
     return programs
 
 
+class Terminal:
+    """Makes nextrack believe that someone sits at a terminal, and gives their answers."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._monkeypatch = monkeypatch
+        self.input = io.StringIO()
+
+    def will_answer(self, *answers: str) -> None:
+        """After these answers the input ends, as with Ctrl+D."""
+        # Not earlier, because pytest replaces the output between the fixtures and the test.
+        self._monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+        self.input = io.StringIO("".join(f"{answer}\n" for answer in answers))
+        self._monkeypatch.setattr(self.input, "isatty", lambda: True)
+        self._monkeypatch.setattr(sys, "stdin", self.input)
+
+    @property
+    def unused_answers(self) -> list[str]:
+        return self.input.read().splitlines()
+
+
 def nextrack(
     *args: str,
     youtube: FakeYouTube | None = None,
@@ -219,7 +239,7 @@ def test_dry_run_shows_the_preferred_versions_and_downloads_nothing(
         "[2/4] FISHER, Gotye, Chris Lake - Somebody",
         "[3/4] Cr2 Records - Matt Sassari - Give It to Me - Full Vocal Mix",
         "[4/4] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
-        "Dry run: 1 Extended Mix and 0 Duplicates found, nothing downloaded",
+        "Dry run: 1 Extended Mix, 0 Duplicates and 0 existing files found, nothing downloaded",
     ]
     assert list(tmp_path.iterdir()) == []
 
@@ -414,7 +434,7 @@ def test_dry_run_shows_the_duplicates(
         "[3/4] A - Foo",
         "[4/4] Duplicate of [1/4]: Kevin McKay, Giovi - No Scrubs (Official Video)"
         " -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
-        "Dry run: 2 Extended Mixes and 2 Duplicates found, nothing downloaded",
+        "Dry run: 2 Extended Mixes, 2 Duplicates and 0 existing files found, nothing downloaded",
     ]
     assert files_in(tmp_path) == {}
 
@@ -888,6 +908,381 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         "--no-embed-metadata",
         "--no-embed-thumbnail",
         "--no-extended-search",
+        "--on-conflict",
         "--dry-run",
     ):
         assert option in help_text
+
+
+@pytest.fixture
+def terminal(monkeypatch: pytest.MonkeyPatch) -> Terminal:
+    return Terminal(monkeypatch)
+
+
+def test_user_decides_about_each_existing_file_before_the_first_download(
+    tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in (SONG, USER_UPLOAD):
+        (tmp_path / name).write_text("mine")
+    terminal.will_answer("r", "s")
+
+    exit_code = nextrack(URL, "-o", str(tmp_path))
+
+    assert exit_code == 0
+    assert files_in(tmp_path) == {
+        SONG: "audio of 0RlxUPQgAIM",
+        MUSIC_VIDEO: "audio of cS-kmwDhBAQ",
+        USER_UPLOAD: "mine",
+        GREYED_OUT: "audio of greyed-out",
+    }
+    output = capsys.readouterr().out
+    questions, downloads = output.split("Downloading:", maxsplit=1)
+    assert f"[1/4] Already exists: {SONG}" in questions
+    assert f"[3/4] Already exists: {USER_UPLOAD}" in questions
+    assert "Already exists:" not in downloads
+
+
+THREE_CONFLICTS = (SONG, MUSIC_VIDEO, USER_UPLOAD)
+
+
+def with_three_conflicts(directory: Path) -> Path:
+    for name in THREE_CONFLICTS:
+        (directory / name).write_text("mine")
+    return directory
+
+
+def replaced_in(directory: Path) -> list[str]:
+    files = files_in(directory)
+    return [name for name in THREE_CONFLICTS if files[name] != "mine"]
+
+
+@pytest.mark.parametrize(
+    ("answers", "replaced"),
+    [
+        (["", "r", ""], [MUSIC_VIDEO]),
+        (["replace", "SKIP", " R "], [SONG, USER_UPLOAD]),
+        (["ra"], [SONG, MUSIC_VIDEO, USER_UPLOAD]),
+        (["s", "ra"], [MUSIC_VIDEO, USER_UPLOAD]),
+        (["r", "sa"], [SONG]),
+    ],
+)
+def test_answer_may_apply_to_all_remaining_files_and_skip_is_the_default(
+    answers: list[str], replaced: list[str], tmp_path: Path, terminal: Terminal
+) -> None:
+    terminal.will_answer(*answers, "unused")
+
+    nextrack(URL, "-o", str(with_three_conflicts(tmp_path)))
+
+    assert replaced_in(tmp_path) == replaced
+    assert terminal.unused_answers == ["unused"]
+
+
+def test_question_is_repeated_if_the_answer_is_not_understood(
+    tmp_path: Path, terminal: Terminal
+) -> None:
+    terminal.will_answer("yes", "r", "sa")
+
+    nextrack(URL, "-o", str(with_three_conflicts(tmp_path)))
+
+    assert replaced_in(tmp_path) == [SONG]
+
+
+def test_files_are_kept_if_the_user_ends_the_input(tmp_path: Path, terminal: Terminal) -> None:
+    terminal.will_answer("r")
+
+    exit_code = nextrack(URL, "-o", str(with_three_conflicts(tmp_path)))
+
+    assert exit_code == 0
+    assert replaced_in(tmp_path) == [SONG]
+    assert GREYED_OUT in files_in(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("choice", "replaced"), [("skip", []), ("replace", [SONG, MUSIC_VIDEO, USER_UPLOAD])]
+)
+def test_option_decides_about_all_existing_files_without_asking(
+    choice: str, replaced: list[str], tmp_path: Path, terminal: Terminal
+) -> None:
+    terminal.will_answer("unused")
+
+    exit_code = nextrack(
+        URL, "-o", str(with_three_conflicts(tmp_path)), "--on-conflict", choice
+    )
+
+    assert exit_code == 0
+    assert replaced_in(tmp_path) == replaced
+    assert terminal.unused_answers == ["unused"]
+
+
+NO_TERMINAL = "Existing files are skipped, because there is no terminal to ask in"
+
+
+@pytest.mark.parametrize("options", [[], ["--on-conflict", "ask"]])
+def test_existing_files_are_skipped_and_this_is_said_without_a_terminal(
+    options: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code = nextrack(URL, "-o", str(with_three_conflicts(tmp_path)), *options)
+
+    assert exit_code == 0
+    assert replaced_in(tmp_path) == []
+    before, _ = capsys.readouterr().out.split("Downloading:")
+    assert before.count(NO_TERMINAL) == 1
+
+
+def test_missing_terminal_is_not_mentioned_if_there_is_nothing_to_ask(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    nextrack(URL, "-o", str(tmp_path))
+    nextrack(URL, "-o", str(tmp_path), "--on-conflict", "skip")
+
+    assert NO_TERMINAL not in capsys.readouterr().out
+
+
+def test_only_the_file_with_the_same_extension_is_replaced(tmp_path: Path) -> None:
+    (tmp_path / MUSIC_VIDEO).write_text("mine")
+    (tmp_path / MUSIC_VIDEO.replace(".m4a", ".mp3")).write_text("mine")
+
+    nextrack(URL, "-o", str(tmp_path), "--on-conflict", "replace")
+
+    files = files_in(tmp_path)
+    assert files[MUSIC_VIDEO] == "audio of cS-kmwDhBAQ"
+    assert files[MUSIC_VIDEO.replace(".m4a", ".mp3")] == "mine"
+
+
+def test_existing_file_is_kept_if_its_replacement_cannot_be_downloaded(tmp_path: Path) -> None:
+    (tmp_path / MUSIC_VIDEO).write_text("mine")
+
+    exit_code = nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        "--on-conflict",
+        "replace",
+        youtube=FakeYouTube(broken="cS-kmwDhBAQ"),
+    )
+
+    assert exit_code == 1
+    assert files_in(tmp_path)[MUSIC_VIDEO] == "mine"
+
+
+BY_TITLE = ("--filename-template", "%(title)s")
+
+
+@pytest.mark.parametrize("options", [[], ["--on-conflict", "replace"]])
+def test_of_different_tracks_with_the_same_file_name_only_the_first_is_downloaded(
+    options: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"),
+        playlist_entry("second", "FOO", "B"),
+        playlist_entry("third", "Bar", "B"),
+    )
+
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path), *BY_TITLE, *options, youtube_music=youtube_music
+    )
+
+    output, errors = capsys.readouterr()
+    assert exit_code == 1
+    assert files_in(tmp_path) == {"Foo.m4a": "audio of first", "Bar.m4a": "audio of third"}
+    assert "2 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
+    summary = failure_summary(errors)
+    assert "[2/3] Same file name as [1/3]: B - FOO and A - Foo would both be FOO.m4a." in summary
+    assert "--filename-template" in summary.split("To try again")[0]
+
+
+def test_shared_file_names_are_reported_before_the_first_download(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Listening(FakeYouTube):
+        errors_before: str | None = None
+
+        def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
+            if self.errors_before is None:
+                self.errors_before = capsys.readouterr().err
+            return super().fetch(track, settings, directory)
+
+    youtube = Listening()
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"), playlist_entry("second", "Foo", "B")
+    )
+
+    nextrack(URL, "-o", str(tmp_path), *BY_TITLE, youtube=youtube, youtube_music=youtube_music)
+
+    assert youtube.errors_before and "Same file name as [1/2]" in youtube.errors_before
+
+
+def test_track_never_replaces_the_file_of_a_different_track(tmp_path: Path) -> None:
+    (tmp_path / "Foo.m4a").write_text("mine")
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"), playlist_entry("second", "Foo", "B")
+    )
+
+    nextrack(
+        URL, "-o", str(tmp_path), *BY_TITLE, "--on-conflict", "replace", youtube_music=youtube_music
+    )
+
+    assert files_in(tmp_path) == {"Foo.m4a": "audio of first"}
+
+
+def test_unavailable_track_does_not_take_a_file_name(tmp_path: Path) -> None:
+    youtube_music = music_with(
+        playlist_entry(None, "Foo", "A"),
+        playlist_entry(None, "No Scrubs", "Kevin McKay"),
+        playlist_entry("foo", "Foo", "B"),
+        playlist_entry("scrubs", "No Scrubs", "TLC"),
+    )
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_TITLE,
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(unplayable="greyed-out"),
+    )
+
+    assert files_in(tmp_path) == {
+        "Foo.m4a": "audio of foo",
+        "No Scrubs.m4a": "audio of scrubs",
+    }
+
+
+def test_failed_track_keeps_its_file_name(tmp_path: Path) -> None:
+    youtube_music = music_with(
+        playlist_entry(None, "No Scrubs", "Kevin McKay"),
+        playlist_entry("scrubs", "No Scrubs", "TLC"),
+    )
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_TITLE,
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(broken="greyed-out"),
+    )
+
+    assert files_in(tmp_path) == {}
+
+
+@pytest.mark.parametrize("choice", ["ask", "skip"])
+def test_file_of_a_track_that_became_unavailable_is_still_skipped(
+    choice: str, tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / GREYED_OUT).write_text("mine")
+    terminal.will_answer("unused")
+
+    exit_code = nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        "--on-conflict",
+        choice,
+        youtube=FakeYouTube(unplayable="greyed-out"),
+    )
+
+    assert exit_code == 0
+    assert files_in(tmp_path)[GREYED_OUT] == "mine"
+    assert "[4/4] Already exists, skipped" in capsys.readouterr().out
+    assert terminal.unused_answers == ["unused"]
+
+
+def test_later_track_replaces_the_file_in_place_of_an_unavailable_one(tmp_path: Path) -> None:
+    (tmp_path / "Kevin McKay - No Scrubs.m4a").write_text("mine")
+    youtube_music = music_with(
+        playlist_entry(None, "No Scrubs", "Kevin McKay"),
+        playlist_entry("scrubs", "No Scrubs", "Kevin McKay"),
+    )
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        "--on-conflict",
+        "replace",
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(unplayable="greyed-out"),
+    )
+
+    assert files_in(tmp_path) == {"Kevin McKay - No Scrubs.m4a": "audio of scrubs"}
+
+
+def test_user_is_asked_before_the_first_download_about_the_file_of_a_track_that_steps_in(
+    tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "scrubs.m4a").write_text("mine")
+    youtube_music = music_with(
+        playlist_entry("foo", "Foo", "A"),
+        playlist_entry(None, "No Scrubs", "Kevin McKay"),
+        playlist_entry("scrubs", "No Scrubs", "Kevin McKay"),
+    )
+    terminal.will_answer("r")
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_ID,
+        youtube_music=youtube_music,
+        youtube=FakeYouTube(unplayable="greyed-out"),
+    )
+
+    assert files_in(tmp_path) == {"foo.m4a": "audio of foo", "scrubs.m4a": "audio of scrubs"}
+    assert "[3/3] Already exists: scrubs.m4a" in capsys.readouterr().out.split("Downloading:")[0]
+
+
+def test_dry_run_shows_existing_files_and_asks_nothing(
+    tmp_path: Path, terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / EXTENDED_MIX).write_text("mine")
+    (tmp_path / MUSIC_VIDEO).write_text("mine")
+    terminal.will_answer("unused")
+
+    exit_code = nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        "--dry-run",
+        youtube_music=FakeYouTubeMusic(finds_extended_mix=True),
+    )
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert f"[2/4] FISHER, Gotye, Chris Lake - Somebody (already exists: {MUSIC_VIDEO})\n" in output
+    assert f"No Scrubs (Extended Mix) (already exists: {EXTENDED_MIX})\n" in output
+    assert "1 Extended Mix, 0 Duplicates and 2 existing files found, nothing downloaded" in output
+    assert set(files_in(tmp_path).values()) == {"mine"}
+    assert terminal.unused_answers == ["unused"]
+
+
+def test_dry_run_knows_the_extension_of_the_best_format(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    opus = SONG.replace(".m4a", ".opus")
+    for name in (SONG, opus):
+        (tmp_path / name).write_text("mine")
+
+    nextrack(URL, "-o", str(tmp_path), "--dry-run", "--format", "best")
+
+    output = capsys.readouterr().out
+    assert f"(already exists: {opus})" in output
+    assert "1 existing file found" in output
+
+
+def test_dry_run_shows_tracks_with_the_same_file_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"), playlist_entry("second", "Foo", "B")
+    )
+
+    exit_code = nextrack(
+        URL, "-o", str(tmp_path), "--dry-run", *BY_TITLE, youtube_music=youtube_music
+    )
+
+    output, errors = capsys.readouterr()
+    assert exit_code == 1
+    assert "[1/2] A - Foo\n" in output
+    assert "[2/2] Same file name as [1/2]: B - Foo and A - Foo" in failure_summary(errors)
+    assert files_in(tmp_path) == {}

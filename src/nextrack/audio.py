@@ -1,9 +1,10 @@
 """Saving the audio of a video as a file."""
 
+import dataclasses
 import errno
 import os
 import tempfile
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -65,8 +66,18 @@ class AudioSource(Protocol):
         """
 
 
-def save_audio(source: AudioSource, track: Track, settings: AudioSettings, target: Path) -> Audio:
-    """Download into the target file, without touching any file that is already there.
+def save_audio(
+    source: AudioSource,
+    track: Track,
+    settings: AudioSettings,
+    target: Path,
+    *,
+    replace: bool = False,
+) -> Audio:
+    """Download into the target file, without touching any other file.
+
+    If the target exists already, it is replaced once the download is complete, or if that is not
+    wanted, FileExistsError is raised.
 
     yt-dlp overwrites and deletes intermediate files next to its output, so it works in a
     directory of its own. That lies as close to the target as possible, so that the final step
@@ -76,7 +87,7 @@ def save_audio(source: AudioSource, track: Track, settings: AudioSettings, targe
     with tempfile.TemporaryDirectory(prefix=".nextrack-", dir=existing) as directory:
         audio = source.fetch(track, settings, Path(directory))
         target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
+        if not replace and target.exists():
             raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(target))
-        audio.file.rename(target)
-    return replace(audio, file=target)
+        audio.file.replace(target)
+    return dataclasses.replace(audio, file=target)

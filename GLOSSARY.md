@@ -40,6 +40,10 @@ _Avoid_: suffix, tag
 The version of a Track that nextrack downloads: its Extended Mix if one is found, otherwise the Track itself.
 _Avoid_: replacement, resolved track, best version
 
+**Conflict**:
+A file that already exists where nextrack would save a **Track**, with the same name and the same extension. The user decides whether it is skipped or replaced. Different Tracks that would get the same file name are not a Conflict.
+_Avoid_: collision, clash
+
 **Duplicate**:
 A **Track** whose **Preferred Version** is the same as that of an earlier Track in the Playlist other than an **Unavailable Track**, even if the two Tracks themselves differ. Two versions are the same if they are the same YouTube Music entry, or have the same artists and the same full title.
 _Avoid_: double, repeat

@@ -16,7 +16,7 @@ uv tool install git+https://github.com/theChroma/nextrack
 nextrack <playlist-url> [options]
 ```
 
-Put the URL in quotes if it contains an `&`. A Track whose file already exists is skipped.
+Put the URL in quotes if it contains an `&`.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -27,7 +27,8 @@ Put the URL in quotes if it contains an `&`. A Track whose file already exists i
 | `--no-embed-metadata` | tags on | Leave out title, artists, album and year |
 | `--no-embed-thumbnail` | cover on | Leave out the cover |
 | `--no-extended-search` | search on | Do not search for Extended Mixes; download each Track as it is |
-| `--dry-run` | off | Show which version of each Track would be downloaded and which Tracks are Duplicates, but download nothing |
+| `--on-conflict` | `ask` | What to do with files that already exist: `ask`, `skip` or `replace`, see below |
+| `--dry-run` | off | Show which version of each Track would be downloaded, which Tracks are Duplicates, which files already exist and which Tracks would get the same file name, but download nothing and ask nothing |
 
 Tracks that YouTube Music does not assign to an album, such as most videos, have no album and year. `wav` files cannot carry a cover.
 
@@ -61,9 +62,17 @@ nextrack <playlist-url> --filename-template "%(artist)s/%(release_year|Unknown)s
 
 These fields are known: `id`, `title`, `artist` (all of them, separated by commas), `artists` (a list, so that `%(artists.0)s` is the first one), `album`, `release_year` and `ext`. Any other field, and one that a Track lacks, comes out as `NA`, or as the text after the `|`; only yt-dlp's `autonumber` and `epoch` come out as numbers, which are of no use here. A directory whose name comes out empty is left out. Characters that Windows forbids are replaced. File systems allow 255 bytes per name; `%(title).200B` shortens a title to 200.
 
+### Existing files
+
+nextrack looks at every Track before the first download. If some of the files already exist, it asks you about each of them: skip it, replace it, or do the same with all that remain. After that you can leave it alone. `--on-conflict skip` and `--on-conflict replace` decide without asking. Without a terminal, for example in a script, `ask` skips the files.
+
+Only a file with the same name and the same extension counts as existing, and nextrack never deletes any other. A file is replaced once the new one is complete, so it stays if the download fails.
+
+If different Tracks would get the same file name, only the first one is downloaded, whatever `--on-conflict` says; upper and lower case do not matter. The others count as failed. To get all of them, add a field that tells them apart, such as `%(id)s`, to `--filename-template`.
+
 ### Failures
 
-If a search or a download fails, nextrack goes on with the next Track. At the end it lists the Tracks that failed with the reasons, shows the command to run again, and exits with code 1. The second run skips the files that are already there, so it only downloads what is missing. If the search for the Extended Mix or its download fails, you do not get the Track itself instead.
+If a search or a download fails, nextrack goes on with the next Track. At the end it lists the Tracks that failed with the reasons, shows the command to run again, and exits with code 1. If you skip the files that are already there, the second run only downloads what is missing. If the search for the Extended Mix or its download fails, you do not get the Track itself instead.
 
 YouTube changes often. If downloads keep failing, an update might help:
 
