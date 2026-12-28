@@ -1,6 +1,5 @@
 """Deciding what to do with each Track of a Playlist before the first download."""
 
-import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +8,7 @@ from typing import Literal
 from nextrack.audio import EXTENSIONS, AudioSource, DownloadFailed, VideoUnplayable
 from nextrack.filenames import contains_year, file_name
 from nextrack.playlist import AlbumSource, AlbumUnreadable, Playlist, Track, with_year
-from nextrack.terminal import clear_progress, print_error, show_progress
+from nextrack.terminal import clear_progress, os_reason, print_error, show_progress
 from nextrack.versions import (
     EarlierVersions,
     SearchFailed,
@@ -232,8 +231,3 @@ def with_year_if_known(youtube_music: AlbumSource, track: Track) -> Track:
         clear_progress()
         print_error(f"Warning: No year for {track.label}: {error}")
         return track
-
-
-def os_reason(error: OSError) -> str:
-    # The text of the exception itself is in the language of the system on Windows.
-    return os.strerror(error.errno) if error.errno else str(error)

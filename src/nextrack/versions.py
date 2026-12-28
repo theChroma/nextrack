@@ -36,11 +36,12 @@ class SearchMemory(Protocol):
     def results(self, search: str, find: Callable[[], tuple[Track, ...]]) -> tuple[Track, ...]:
         """What the search is remembered to have found, otherwise what find() returns.
 
-        The latter is remembered, unless find() raises an exception.
+        The latter is remembered, unless find() raises an exception. The text has to tell the
+        search from all others, including those of another kind.
         """
 
 
-class _NoMemory(SearchMemory):
+class _NoMemory:
     def results(self, search: str, find: Callable[[], tuple[Track, ...]]) -> tuple[Track, ...]:
         return find()
 

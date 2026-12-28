@@ -9,10 +9,8 @@ from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Any
 
-from nextrack.planning import os_reason
 from nextrack.playlist import Track
-from nextrack.terminal import clear_progress, print_error
-from nextrack.versions import SearchMemory
+from nextrack.terminal import clear_progress, os_reason, print_error
 
 _LIFETIME = 7 * 24 * 60 * 60
 
@@ -21,8 +19,8 @@ _LIFETIME = 7 * 24 * 60 * 60
 _FORM = ",".join(field.name for field in fields(Track))
 
 
-class RememberedSearches(SearchMemory):
-    """Keeps the results in a file for 7 days.
+class RememberedSearches:
+    """A SearchMemory that keeps the results in a file for 7 days.
 
     With refresh, it only replaces the results that are there already. If the file cannot be used,
     it says so once, and every search is made anew.
@@ -35,6 +33,8 @@ class RememberedSearches(SearchMemory):
         self._is_usable = True
 
     def results(self, search: str, find: Callable[[], tuple[Track, ...]]) -> tuple[Track, ...]:
+        # SQLite does not take every string: titles may contain half a character.
+        search = ascii(search)
         if not self._refresh:
             rows = self._execute(
                 "SELECT results FROM searches WHERE search = ? AND form = ?", search, _FORM
@@ -74,6 +74,9 @@ class RememberedSearches(SearchMemory):
     def _open(self) -> None:
         self._file.parent.mkdir(parents=True, exist_ok=True)
         self._database = sqlite3.connect(self._file, isolation_level=None)
+        # Before looking at the clock, so that no other nextrack can save anything in between,
+        # which would look as if it came from the future.
+        self._database.execute("BEGIN IMMEDIATE")
         self._database.execute(
             "CREATE TABLE IF NOT EXISTS searches "
             "(search TEXT, form TEXT, found_at REAL, results TEXT, PRIMARY KEY (search, form))"
@@ -83,6 +86,7 @@ class RememberedSearches(SearchMemory):
         self._database.execute(
             "DELETE FROM searches WHERE found_at NOT BETWEEN ? AND ?", (now - _LIFETIME, now)
         )
+        self._database.execute("COMMIT")
 
 
 def _track_from_json(track: dict[str, Any]) -> Track:

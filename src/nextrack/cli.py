@@ -34,7 +34,6 @@ from nextrack.planning import (
     PlanSettings,
     Unavailable,
     download_failure,
-    os_reason,
     plan_downloads,
     save_failure,
     with_year_if_known,
@@ -48,7 +47,7 @@ from nextrack.playlist import (
     playlist_id_from_url,
     read_playlist,
 )
-from nextrack.terminal import print_error, someone_can_answer
+from nextrack.terminal import os_reason, print_error, someone_can_answer
 from nextrack.versions import SongSource
 from nextrack.youtube import YouTube
 

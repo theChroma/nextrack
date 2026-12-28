@@ -1578,3 +1578,13 @@ def test_run_goes_on_without_a_cache_directory(
 
     assert nextrack(URL, "-o", str(tmp_path / "music")) == 0
     assert capsys.readouterr().err.count("Warning: Search results are not remembered") == 1
+
+
+def test_title_with_half_a_character_can_be_remembered(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Half of an emoji, as left behind by a program that cut the title off.
+    youtube_music = music_with(playlist_entry("cut", "Foo \ud83d", "A"))
+
+    assert nextrack(URL, "--dry-run", *BY_ID, youtube_music=youtube_music) == 0
+    assert capsys.readouterr().err == ""

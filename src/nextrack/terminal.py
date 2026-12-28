@@ -1,5 +1,6 @@
 """Talking to the user in the terminal."""
 
+import os
 import sys
 
 
@@ -11,6 +12,11 @@ def print_error(message: str) -> None:
     # Otherwise the two come in the wrong order if both go to the same file.
     sys.stdout.flush()
     print(message, file=sys.stderr, flush=True)
+
+
+def os_reason(error: OSError) -> str:
+    # The text of the exception itself is in the language of the system on Windows.
+    return os.strerror(error.errno) if error.errno else str(error)
 
 
 _PROGRESS_WIDTH = 30
