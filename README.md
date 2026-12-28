@@ -1,6 +1,6 @@
 # nextrack
 
-Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio files with tags and a cover, without a login. Where there is an Extended Mix of a Track, you get that instead. The Playlist itself is never changed.
+Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio files with tags and a cover, without a login. Where there is an Extended Mix of a Track, you get that instead, and Duplicates are only downloaded once. The Playlist itself is never changed.
 
 ## Install
 
@@ -27,7 +27,7 @@ Put the URL in quotes if it contains an `&`. A Track whose file already exists i
 | `--no-embed-metadata` | tags on | Leave out title, artists, album and year |
 | `--no-embed-thumbnail` | cover on | Leave out the cover |
 | `--no-extended-search` | search on | Do not search for Extended Mixes; download each Track as it is |
-| `--dry-run` | off | Show which version of each Track would be downloaded, but download nothing |
+| `--dry-run` | off | Show which version of each Track would be downloaded and which Tracks are Duplicates, but download nothing |
 
 Tracks that YouTube Music does not assign to an album, such as most videos, have no album and year. `wav` files cannot carry a cover.
 
@@ -39,6 +39,17 @@ nextrack looks for the Extended Mix of a Track in its album first, and then amon
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
 [2/2] FISHER, Gotye, Chris Lake - Somebody
 ```
+
+### Duplicates
+
+If several Tracks lead to the same version, only the first one is downloaded, for example if the Playlist contains both a Track and its Extended Mix. Two versions are the same if they are the same entry of YouTube Music, or have the same artists and the same full title; upper and lower case, accents and punctuation do not matter. `--dry-run` shows which Tracks these are:
+
+```
+[1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
+[2/2] Duplicate of [1/2]: Kevin McKay, Giovi - No Scrubs (Extended Mix)
+```
+
+If the first one turns out not to be available, the next one is downloaded in its place.
 
 ### File names
 

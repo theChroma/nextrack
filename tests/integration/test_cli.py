@@ -173,7 +173,7 @@ def test_dry_run_shows_the_preferred_versions_and_downloads_nothing(
         "[2/4] FISHER, Gotye, Chris Lake - Somebody",
         "[3/4] Cr2 Records - Matt Sassari - Give It to Me - Full Vocal Mix",
         "[4/4] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
-        "Dry run: 1 Extended Mix found, nothing downloaded",
+        "Dry run: 1 Extended Mix and 0 Duplicates found, nothing downloaded",
     ]
     assert list(tmp_path.iterdir()) == []
 
@@ -188,6 +188,159 @@ def test_dry_run_without_a_search_shows_every_track_as_it_is(
     assert exit_code == 0
     assert "[4/4] Kevin McKay, Giovi - No Scrubs\n" in capsys.readouterr().out
     assert files_in(tmp_path) == {}
+
+
+def playlist_entry(video_id: str | None, title: str, *artists: str) -> dict[str, Any]:
+    """A song in a Playlist as ytmusicapi returns it, greyed out if it has no video ID."""
+    return {
+        "videoId": video_id,
+        "title": title,
+        "artists": [{"name": artist, "id": None} for artist in artists],
+        "album": None,
+        "isAvailable": video_id is not None,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV" if video_id else None,
+        "duration_seconds": 128,
+    }
+
+
+def music_with(*entries: dict[str, Any], finds_extended_mix: bool = False) -> FakeYouTubeMusic:
+    youtube_music = FakeYouTubeMusic(finds_extended_mix=finds_extended_mix)
+    youtube_music.playlist["tracks"] = list(entries)
+    return youtube_music
+
+
+BY_ID = ("--filename-template", "%(id)s")
+"""Keeps Duplicates from being skipped just because their file is there already."""
+
+
+def test_only_the_first_of_several_duplicates_is_downloaded(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"),
+        playlist_entry("other", "Bar", "A"),
+        playlist_entry("second", "Foo", "A"),
+        playlist_entry("third", "Foo", "A"),
+    )
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), *BY_ID, youtube_music=youtube_music)
+
+    assert exit_code == 0
+    assert files_in(tmp_path) == {"first.m4a": "audio of first", "other.m4a": "audio of other"}
+    output = capsys.readouterr().out
+    assert "[3/4] Duplicate of [1/4], skipped: A - Foo\n" in output
+    assert "[4/4] Duplicate of [1/4], skipped: A - Foo\n" in output
+    assert "Done: 2 downloaded, 0 already there, 0 not available, 2 Duplicates" in output
+
+
+def test_track_and_its_extended_mix_are_duplicates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry("track", "No Scrubs", "Kevin McKay", "Giovi"),
+        # The same entry as the search finds, although the Playlist credits it differently.
+        playlist_entry("oA4WPyknEwA", "No Scrubs - Extended", "Kevin McKay"),
+        finds_extended_mix=True,
+    )
+
+    nextrack(URL, "-o", str(tmp_path), *BY_ID, youtube_music=youtube_music)
+
+    assert files_in(tmp_path) == {"oA4WPyknEwA.m4a": "audio of oA4WPyknEwA"}
+    assert "[2/2] Duplicate of [1/2], skipped: Kevin McKay - No Scrubs - Extended\n" in capsys.readouterr().out
+
+
+def test_duplicate_of_a_duplicate_is_one_as_well(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"),
+        # YouTube Music does not always credit the same artists for an entry.
+        playlist_entry("first", "Foo", "A", "B"),
+        playlist_entry("second", "Foo", "A", "B"),
+    )
+
+    nextrack(URL, "-o", str(tmp_path), *BY_ID, youtube_music=youtube_music)
+
+    assert files_in(tmp_path) == {"first.m4a": "audio of first"}
+    assert "[3/3] Duplicate of [1/3], skipped: A, B - Foo\n" in capsys.readouterr().out
+
+
+def test_duplicate_of_an_unavailable_track_is_downloaded_in_its_place(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry(None, "Foo", "A"),
+        playlist_entry(None, "No Scrubs", "Kevin McKay"),
+        playlist_entry("foo", "Foo", "A"),
+        playlist_entry("scrubs", "No Scrubs", "Kevin McKay"),
+        playlist_entry("again", "Foo", "A"),
+    )
+
+    exit_code = nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_ID,
+        youtube_music=youtube_music,
+        # YouTube lists a video for the second Track, but does not play it.
+        youtube=FakeYouTube(broken="greyed-out"),
+    )
+
+    assert files_in(tmp_path) == {"foo.m4a": "audio of foo", "scrubs.m4a": "audio of scrubs"}
+    output = capsys.readouterr().out
+    assert "[1/5] Not available: A - Foo" in output
+    assert "[2/5] Not available: Kevin McKay - No Scrubs" in output
+    assert "[5/5] Duplicate of [3/5], skipped: A - Foo\n" in output
+    assert exit_code == 1
+
+
+def test_track_whose_file_already_exists_may_have_duplicates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "first.m4a").write_text("mine")
+    youtube_music = music_with(
+        playlist_entry("first", "Foo", "A"), playlist_entry("second", "Foo", "A")
+    )
+
+    nextrack(URL, "-o", str(tmp_path), *BY_ID, youtube_music=youtube_music)
+
+    assert files_in(tmp_path) == {"first.m4a": "mine"}
+    assert "[2/2] Duplicate of [1/2], skipped: A - Foo\n" in capsys.readouterr().out
+
+
+def test_dry_run_shows_the_duplicates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(
+        playlist_entry("track", "No Scrubs", "Kevin McKay", "Giovi"),
+        playlist_entry("oA4WPyknEwA", "No Scrubs (Extended Mix)", "Kevin McKay", "Giovi"),
+        playlist_entry("other", "Foo", "A"),
+        playlist_entry("video", "No Scrubs (Official Video)", "Kevin McKay", "Giovi"),
+        finds_extended_mix=True,
+    )
+
+    exit_code = nextrack(URL, "-o", str(tmp_path), "--dry-run", youtube_music=youtube_music)
+
+    assert exit_code == 0
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "[1/4] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
+        "[2/4] Duplicate of [1/4]: Kevin McKay, Giovi - No Scrubs (Extended Mix)",
+        "[3/4] A - Foo",
+        "[4/4] Duplicate of [1/4]: Kevin McKay, Giovi - No Scrubs (Official Video)"
+        " -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
+        "Dry run: 1 Extended Mix and 2 Duplicates found, nothing downloaded",
+    ]
+    assert files_in(tmp_path) == {}
+
+
+def test_dry_run_does_not_call_a_track_the_duplicate_of_one_without_a_video(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    youtube_music = music_with(playlist_entry(None, "Foo", "A"), playlist_entry("foo", "Foo", "A"))
+
+    nextrack(URL, "-o", str(tmp_path), "--dry-run", youtube_music=youtube_music)
+
+    assert "[2/2] A - Foo\n" in capsys.readouterr().out
 
 
 def test_unavailable_track_is_reported_and_the_run_goes_on(

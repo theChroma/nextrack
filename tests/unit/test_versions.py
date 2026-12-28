@@ -7,7 +7,7 @@ import pytest
 from ytmusicapi.exceptions import YTMusicServerError
 
 from nextrack.playlist import Track
-from nextrack.versions import SearchFailed, preferred_version
+from nextrack.versions import SearchFailed, identities, preferred_version
 
 ALBUM = "MPREb_KBkpsYpuOTc"
 
@@ -373,3 +373,49 @@ def test_answer_without_the_expected_contents_is_reported_as_a_failed_search() -
 
     with pytest.raises(SearchFailed, match="YouTube Music did not return any results"):
         preferred_version(Changed(), track("Foo"))
+
+
+def same(one: Track, other: Track) -> bool:
+    return not identities(one).isdisjoint(identities(other))
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        pytest.param(Track("x", "Foo", ("A",)), Track("x", "Bar", ("B",)), id="entry"),
+        pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo", ("A",)), id="artists and title"),
+        pytest.param(Track("x", "Foo", ("A", "B")), Track("y", "Foo", ("B", "A")), id="order"),
+        pytest.param(
+            Track("x", "Déjà Vu (X Remix)", ("Anamé",)),
+            Track("y", "DEJA VU [X remix]", ("ANAME",)),
+            id="spelling",
+        ),
+        pytest.param(Track("x", "Don’t", ("A",)), Track("y", "Don't", ("A",)), id="apostrophe"),
+        pytest.param(Track(None, "Foo", ("A",)), Track("y", "Foo", ("A",)), id="without a video"),
+    ],
+)
+def test_versions_are_the_same(one: Track, other: Track) -> None:
+    assert same(one, other)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        pytest.param(Track("x", "Foo", ("A",)), Track("y", "Bar", ("A",)), id="title"),
+        pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo", ("B",)), id="artists"),
+        pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo", ("A", "B")), id="more artists"),
+        pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo (Extended Mix)", ("A",)), id="extended"),
+        pytest.param(
+            Track("x", "Foo (Extended Mix)", ("A",)),
+            Track("y", "Foo (Extended Version)", ("A",)),
+            id="extended label",
+        ),
+        pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo (feat. B)", ("A",)), id="guest"),
+        pytest.param(Track("x", "Foo", ("A",)), Track("y", "Foo (Official Video)", ("A",)), id="label"),
+        pytest.param(Track("x", "???", ("A",)), Track("y", "!!!", ("A",)), id="only punctuation"),
+        pytest.param(Track("x", "Foo", ()), Track("y", "Foo", ()), id="unknown artists"),
+        pytest.param(Track(None, "Foo", ("A",)), Track(None, "Bar", ("A",)), id="without a video"),
+    ],
+)
+def test_versions_are_different(one: Track, other: Track) -> None:
+    assert not same(one, other)

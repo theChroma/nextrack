@@ -35,6 +35,19 @@ def preferred_version(source: SongSource, track: Track) -> Track:
     return _from_album(source, track) or _from_search(source, track) or track
 
 
+def identities(version: Track) -> set[object]:
+    """What makes a version the same as another: two of them are the same if they share any.
+
+    Only the spelling of artists and title does not matter. Unknown artists are never the same.
+    """
+    found: set[object] = set()
+    if version.video_id is not None:
+        found.add(version.video_id)
+    if artists := _artists(version):
+        found.add((frozenset(artists), _without_spelling(version.title)))
+    return found
+
+
 def _from_album(source: SongSource, track: Track) -> Track | None:
     if track.album_id is None:
         return None
@@ -95,8 +108,12 @@ def _is_remix_by_someone_else(candidate: Track, track: Track) -> bool:
 
 
 def _artists(track: Track) -> set[str]:
-    # Some names consist of nothing but punctuation.
-    return {" ".join(_words(_normalized(name))) or name for name in track.artists}
+    return {_without_spelling(name) for name in track.artists}
+
+
+def _without_spelling(text: str) -> str:
+    """The text without case, accents and punctuation, unless it consists of nothing else."""
+    return " ".join(_words(_normalized(text))) or text
 
 
 # Words that say nothing about which recording it is, as long as they are in the addition.
