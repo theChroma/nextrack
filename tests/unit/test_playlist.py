@@ -106,6 +106,62 @@ def test_greyed_out_track_unknown_to_youtube_has_no_video() -> None:
     assert found == (Track(None, "Bar", ("Artist",), greyed_out=True),)
 
 
+def test_greyed_out_track_does_not_get_the_video_of_another_channel() -> None:
+    # YouTube Music replaced Artist's video by the song "a", so "b" has no counterpart there.
+    found = tracks(
+        [entry("a", "Intro", "Artist"), entry(None, "Intro", "Uploader")],
+        [Video("b", "Intro", "Artist"), Video("x", None, None)],
+    )
+
+    assert [track.video_id for track in found] == ["a", None]
+
+
+def test_greyed_out_track_gets_the_video_of_its_own_channel() -> None:
+    found = tracks(
+        [entry(None, "Intro", "Uploader")],
+        [Video("a", "Intro", "Artist"), Video("b", "Intro", "Uploader")],
+    )
+
+    assert [track.video_id for track in found] == ["b"]
+
+
+@pytest.mark.parametrize(
+    ("artist", "channel"),
+    [
+        ("Bicepz", "Bicepz - Topic"),
+        ("Special D", "Special D. - Topic"),
+        ("Colmen", "colmen"),
+        ("WTS", "WTS Productions"),
+        ("●—●", "●—●"),
+    ],
+)
+def test_channel_may_be_spelled_differently_from_the_artist(artist: str, channel: str) -> None:
+    found = tracks([entry(None, "Foo", artist)], [Video("a", "Foo", channel)])
+
+    assert [track.video_id for track in found] == ["a"]
+
+
+@pytest.mark.parametrize(
+    ("artist", "channel"), [("Ann", "Anna"), ("●—●", "Artist"), ("Artist", "●—●"), ("Artist", None)]
+)
+def test_channel_with_another_name_is_not_the_artist(artist: str, channel: str | None) -> None:
+    found = tracks([entry(None, "Foo", artist)], [Video("a", "Foo", channel)])
+
+    assert [track.video_id for track in found] == [None]
+
+
+def test_channel_of_any_artist_of_a_greyed_out_track_counts() -> None:
+    greyed_out = entry(None, "Foo") | {"artists": [{"name": "A"}, {"name": "B"}]}
+
+    assert tracks([greyed_out], [Video("b", "Foo", "B - Topic")])[0].video_id == "b"
+
+
+def test_greyed_out_track_without_a_known_artist_is_matched_by_title() -> None:
+    found = tracks([entry(None, "Foo", "null")], [Video("a", "Foo", "Uploader")])
+
+    assert found == (Track("a", "Foo", ("Uploader",), greyed_out=True),)
+
+
 def test_channel_name_is_used_where_youtube_music_reports_null() -> None:
     found = tracks([entry("a", "Foo", "null")], [Video("a", "Foo", "DJ Chris da Bull")])
 

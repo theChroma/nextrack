@@ -1,5 +1,6 @@
 """Reading a Playlist from YouTube Music."""
 
+import re
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 from urllib.parse import parse_qs, urlsplit
@@ -103,8 +104,9 @@ _NO_NAME = ("null",)
 def _completed(tracks: tuple[Track, ...], videos: list[Video]) -> tuple[Track, ...]:
     """Fill in what YouTube Music leaves out: greyed-out Tracks have no video ID there.
 
-    Those are matched by title. Videos without any counterpart are not added: YouTube Music
-    replaces some videos by the song, so they may be in the Playlist already under another ID.
+    Those are matched by title and channel. Videos without any counterpart are not added:
+    YouTube Music replaces some videos by the song, so they may be in the Playlist already
+    under another ID.
     """
     channels = {video.id: video.channel for video in videos}
     known_ids = {track.video_id for track in tracks}
@@ -112,7 +114,7 @@ def _completed(tracks: tuple[Track, ...], videos: list[Video]) -> tuple[Track, .
 
     def completed(track: Track) -> Track:
         if track.greyed_out:
-            video = next((video for video in unclaimed if video.title == track.title), None)
+            video = next((video for video in unclaimed if _is_video_of(track, video)), None)
             if video:
                 unclaimed.remove(video)
                 track = replace(track, video_id=video.id)
@@ -122,3 +124,25 @@ def _completed(tracks: tuple[Track, ...], videos: list[Video]) -> tuple[Track, .
         return track
 
     return tuple(map(completed, tracks))
+
+
+def _is_video_of(track: Track, video: Video) -> bool:
+    if video.title != track.title:
+        return False
+    if not track.artists or track.artists == _NO_NAME:
+        return True
+    channel = video.channel
+    return channel is not None and any(_same_name(artist, channel) for artist in track.artists)
+
+
+def _same_name(artist: str, channel: str) -> bool:
+    """Whether the channel is the artist's, such as "Foo - Topic" or "Foo Productions" for "foo"."""
+    channel = channel.removesuffix(" - Topic")
+    if artist == channel:
+        return True
+    shorter, longer = sorted((_words(artist), _words(channel)), key=len)
+    return bool(shorter) and longer[: len(shorter)] == shorter
+
+
+def _words(name: str) -> list[str]:
+    return re.findall(r"\w+", name.casefold())
