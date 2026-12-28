@@ -67,26 +67,26 @@ def test_track_without_artists_is_labelled_with_its_title() -> None:
     assert track.label == "Somebody"
 
 
-ARTWORK = "https://yt3.googleusercontent.com/pg_yQg_ytsxaooql68x"
+COVER = "https://yt3.googleusercontent.com/pg_yQg_ytsxaooql68x"
 
 
-def test_track_keeps_its_album_and_gets_the_artwork_in_a_useful_size() -> None:
+def test_album_track_keeps_its_album_and_gets_the_cover_in_a_useful_size() -> None:
     # Recorded from YouTube Music, where no entry has anything bigger than this.
     song = entry("0RlxUPQgAIM", "Sientela (Radio Edit)", "David Novacek") | {
         "album": {"name": "Sientela", "id": "MPREb_KBkpsYpuOTc"},
         "thumbnails": [
-            {"url": f"{ARTWORK}=w60-h60-l90-rj", "width": 60, "height": 60},
-            {"url": f"{ARTWORK}=w120-h120-l90-rj", "width": 120, "height": 120},
+            {"url": f"{COVER}=w60-h60-l90-rj", "width": 60, "height": 60},
+            {"url": f"{COVER}=w120-h120-l90-rj", "width": 120, "height": 120},
         ],
     }
 
     track = track_from_entry(song)
 
     assert (track.album, track.album_id) == ("Sientela", "MPREb_KBkpsYpuOTc")
-    assert track.artwork_url == f"{ARTWORK}=w544-h544-l90-rj"
+    assert track.cover_url == f"{COVER}=w544-h544-l90-rj"
 
 
-def test_track_without_an_album_has_no_artwork_either() -> None:
+def test_track_without_an_album_has_no_album_cover_either() -> None:
     video = entry("dQw4w9WgXcQ", "Never Gonna Give You Up", "Rick Astley") | {
         "album": None,
         "thumbnails": [
@@ -96,7 +96,7 @@ def test_track_without_an_album_has_no_artwork_either() -> None:
 
     track = track_from_entry(video)
 
-    assert (track.album, track.album_id, track.artwork_url) == (None, None, None)
+    assert (track.album, track.album_id, track.cover_url) == (None, None, None)
 
 
 class Albums:
@@ -114,7 +114,7 @@ class Albums:
 TRACK = Track("id", "Sientela", ("David Novacek",), album="Sientela", album_id="MPREb_KBkpsYpuOTc")
 
 
-def test_year_of_a_track_is_that_of_its_album() -> None:
+def test_year_of_an_album_track_is_that_of_its_album() -> None:
     assert with_year(Albums(title="Sientela", year="2024"), TRACK).year == 2024
 
 

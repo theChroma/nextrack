@@ -72,8 +72,8 @@ class Track:
     album: str | None = None
     album_id: str | None = None
     """None for a greyed-out Track, even if the name of the album is known."""
-    artwork_url: str | None = None
-    """The square artwork of the album. None for a Track without an album."""
+    cover_url: str | None = None
+    """The square Cover of an Album Track. None for any other Track."""
     year: int | None = None
     """When the album was released. A Playlist does not say; see with_year()."""
 
@@ -91,12 +91,12 @@ def track_from_entry(entry: dict[str, Any]) -> Track:
         greyed_out=entry["videoId"] is None,
         album=album.get("name"),
         album_id=album.get("id"),
-        artwork_url=_artwork_url(entry.get("thumbnails") or []),
+        cover_url=_cover_url(entry.get("thumbnails") or []),
     )
 
 
-def _artwork_url(thumbnails: list[dict[str, Any]]) -> str | None:
-    """Entries only link to small versions of the artwork, but the size is part of the link."""
+def _cover_url(thumbnails: list[dict[str, Any]]) -> str | None:
+    """Entries only link to small versions of the Cover, but the size is part of the link."""
     square = [image["url"] for image in thumbnails if image["width"] == image["height"]]
     return re.sub(r"=w\d+-h\d+", "=w544-h544", square[-1]) if square else None
 

@@ -54,14 +54,14 @@ class YouTube:
             format="/".join(filter(None, (_COPYABLE.get(settings.format), _BEST))),
             paths={"home": str(directory)},
             outtmpl="%(id)s.%(ext)s",
-            writethumbnail=settings.embed_thumbnail and not track.artwork_url,
+            writethumbnail=settings.embed_thumbnail and not track.cover_url,
             progress_hooks=[_show_progress] if sys.stdout.isatty() else [],
         )
         with YoutubeDL(options) as ytdl:
             info = _extract(ytdl, track.video_id, download=True)
             cover = None
             if settings.embed_thumbnail:
-                cover = _artwork(ytdl, track, directory) or _thumbnail(info)
+                cover = _album_cover(ytdl, track, directory) or _video_image(info)
         # Without an album it would be the year in which the video premiered.
         if track.album and track.year is None:
             track = replace(track, year=info.get("release_year"))
@@ -91,19 +91,19 @@ def _extract(ytdl: YoutubeDL, video_id: str, *, download: bool) -> dict[str, Any
         raise DownloadFailed(_reason(error)) from error
 
 
-def _artwork(ytdl: YoutubeDL, track: Track, directory: Path) -> Path | None:
-    if track.artwork_url is None:
+def _album_cover(ytdl: YoutubeDL, track: Track, directory: Path) -> Path | None:
+    if track.cover_url is None:
         return None
-    file = directory / "artwork.jpg"
+    file = directory / "cover.jpg"
     try:
-        file.write_bytes(ytdl.urlopen(track.artwork_url).read())
+        file.write_bytes(ytdl.urlopen(track.cover_url).read())
     except RequestError as error:
         print(f"Warning: No cover for {track.label}: {error}", file=sys.stderr)
         return None
     return file
 
 
-def _thumbnail(info: dict[str, Any]) -> Path | None:
+def _video_image(info: dict[str, Any]) -> Path | None:
     """The image of the video that yt-dlp saved, if any."""
     files = [image["filepath"] for image in info.get("thumbnails") or () if "filepath" in image]
     return Path(files[-1]) if files else None
