@@ -22,9 +22,6 @@ from nextrack.playlist import (
 class SearchFailed(Exception):
     """It is unknown whether the Track has an Extended Mix. The message says why."""
 
-    def __init__(self, track: Track, reason: object) -> None:
-        super().__init__(f"Could not search for an Extended Mix of {track.label}: {reason}")
-
 
 class SongSource(AlbumSource, Protocol):
     """The part of ytmusicapi that finds songs."""
@@ -105,7 +102,7 @@ def _from_album(source: SongSource, track: Track, memory: SearchMemory) -> Track
             f"album {album_id}", lambda: tracks_on_album(source, album_id)
         )
     except AlbumUnreadable as error:
-        raise SearchFailed(track, error) from error
+        raise SearchFailed(str(error)) from error
     return _longest_extended_mix(candidates, track)
 
 
@@ -118,9 +115,9 @@ def _from_search(source: SongSource, track: Track, memory: SearchMemory) -> Trac
             lambda: tuple(map(track_from_entry, source.search(query, filter="songs"))),
         )
     except (YTMusicError, RequestException) as error:
-        raise SearchFailed(track, error) from error
+        raise SearchFailed(str(error)) from error
     except UNEXPECTED_ANSWER as error:
-        raise SearchFailed(track, "YouTube Music did not return any results.") from error
+        raise SearchFailed("YouTube Music did not return any results.") from error
     return _longest_extended_mix(candidates, track)
 
 

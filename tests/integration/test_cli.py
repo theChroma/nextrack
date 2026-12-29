@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -81,7 +82,7 @@ class FakeYouTube:
     """
 
     def __init__(self, broken: str | None = None, *, unplayable: str | None = None) -> None:
-        self.errors: dict[str | None, DownloadFailed] = {}
+        self.errors: dict[str | None, Exception] = {}
         if broken:
             self.errors[broken] = DownloadFailed("HTTP Error 403: Forbidden")
         if unplayable:
@@ -1410,8 +1411,8 @@ def test_dry_run_shows_existing_files_and_asks_nothing(
 
 @pytest.fixture
 def colors(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Makes nextrack believe that the terminal, if there is one, shows colors."""
-    monkeypatch.delenv("NO_COLOR")
+    """Makes nextrack believe that the terminal, if there is one, shows colors and links."""
+    monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.setenv("TERM", "xterm")
     monkeypatch.setattr(WINDOWS_VT_MODE, "value", True)
 
@@ -1437,12 +1438,20 @@ def shown_with_an_extended_mix(directory: Path, capsys: pytest.CaptureFixture[st
 CHANGED = "Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)"
 
 
+def link(text: str, url: str) -> str:
+    return f"\033]8;;{url}\033\\{text}\033]8;;\033\\"
+
+
+def without_links(text: str) -> str:
+    return re.sub(r"\033\]8;;.*?\033\\", "", text)
+
+
 def test_tracks_with_a_different_preferred_version_are_highlighted(
     tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
     terminal.will_answer()
 
-    assert shown_with_an_extended_mix(tmp_path, capsys) == [
+    assert list(map(without_links, shown_with_an_extended_mix(tmp_path, capsys))) == [
         f"[1/3] \033[32m{CHANGED}\033[0m",
         f"[2/3] Duplicate of [1/3]: \033[32m{CHANGED}\033[0m",
         "[3/3] A - Bar",
@@ -1461,12 +1470,173 @@ def test_nothing_is_highlighted_if_colors_are_not_wanted(
     monkeypatch.setenv(*variable)
     terminal.will_answer()
 
-    assert shown_with_an_extended_mix(tmp_path, capsys)[0] == f"[1/3] {CHANGED}"
+    shown = shown_with_an_extended_mix(tmp_path, capsys)[0]
+    assert without_links(shown) == f"[1/3] {CHANGED}"
 
 
 def test_nothing_is_highlighted_without_a_terminal(
     tmp_path: Path, colors: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    assert shown_with_an_extended_mix(tmp_path, capsys)[0] == f"[1/3] {CHANGED}"
+
+
+def test_tracks_and_their_extended_mixes_are_links(
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("NO_COLOR", "1")
+    terminal.will_answer()
+    youtube_music = FakeYouTubeMusic(finds_extended_mix=True)
+    extended_id = youtube_music.found[0]["videoId"]
+
+    track, _, other = shown_with_an_extended_mix(tmp_path, capsys)
+
+    original = link("Kevin McKay, Giovi - No Scrubs", "https://music.youtube.com/watch?v=track")
+    extended = link(
+        "Kevin McKay, Giovi - No Scrubs (Extended Mix)",
+        f"https://music.youtube.com/watch?v={extended_id}",
+    )
+    assert track == f"[1/3] {original} -> {extended}"
+    assert other == f"[3/3] {link('A - Bar', 'https://music.youtube.com/watch?v=bar')}"
+
+
+def test_greyed_out_track_is_a_link_to_youtube_if_there_is_a_video(
+    tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.will_answer()
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        "--dry-run",
+        youtube_music=music_with(
+            playlist_entry(None, "No Scrubs", "Kevin McKay"),
+            playlist_entry(None, "Foo", "A"),
+        ),
+        youtube=FakeYouTube(unplayable="greyed-out"),
+    )
+
+    output = capsys.readouterr().out
+    greyed_out = link("Kevin McKay - No Scrubs", "https://www.youtube.com/watch?v=greyed-out")
+    assert f"[1/2] Not available: {greyed_out} (" in output
+    assert "[2/2] Not available: A - Foo (" in output
+
+
+MUSIC = "https://music.youtube.com/watch?v="
+
+
+def test_failed_tracks_are_links_right_away_and_at_the_end(
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    terminal.will_answer()
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    youtube_music = BrokenSearch("Search")
+    youtube_music.playlist["tracks"] = [
+        playlist_entry("search", "Search", "A"),
+        playlist_entry("download", "Download", "A"),
+        playlist_entry("convert", "Convert", "A"),
+        playlist_entry("save", "Save", "A"),
+        playlist_entry("name", "Save", "B"),
+    ]
+    youtube = FakeYouTube(broken="download")
+    youtube.errors["convert"] = ConversionFailed("broken")
+    (tmp_path / "Save.m4a").mkdir()
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_TITLE,
+        "--on-conflict",
+        "replace",
+        youtube_music=youtube_music,
+        youtube=youtube,
+    )
+
+    errors = capsys.readouterr().err
+    save = link("A - Save", f"{MUSIC}save")
+    for message in (
+        f"[1/5] Could not search for an Extended Mix of {link('A - Search', f'{MUSIC}search')}: ",
+        f"[2/5] Download failed: {link('A - Download', f'{MUSIC}download')} (",
+        f"[3/5] Conversion failed: {link('A - Convert', f'{MUSIC}convert')} (",
+        f"[4/5] Could not save the file: {save} (",
+        f"[5/5] Same file name as [4/5]: {link('B - Save', f'{MUSIC}name')} and {save} would",
+    ):
+        assert errors.count(message) == 2, message
+
+
+def test_track_in_a_warning_is_a_link(
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    terminal.will_answer()
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    youtube_music = FakeYouTubeMusic()
+    youtube_music.album["id"] = "another"
+
+    nextrack(URL, "-o", str(tmp_path), "--no-extended-search", youtube_music=youtube_music)
+
+    track = link("David Novacek, George Cooper - Sientela (Radio Edit)", f"{MUSIC}0RlxUPQgAIM")
+    assert f"Warning: No year for {track}: " in capsys.readouterr().err
+
+
+def test_errors_contain_no_links_if_only_they_go_to_a_file(
+    tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.will_answer()
+
+    nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="cS-kmwDhBAQ"))
+
+    output, errors = capsys.readouterr()
+    assert "\033]8;;" in output
+    assert "[2/4] Download failed: FISHER, Gotye, Chris Lake - Somebody (" in errors
+    assert "\033" not in errors
+
+
+def test_file_names_are_links_to_the_tracks_they_stand_for(
+    tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "Foo.m4a").write_text("mine")
+    (tmp_path / "Bar.m4a").write_text("mine")
+    terminal.will_answer("s", "r")
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_TITLE,
+        youtube_music=music_with(playlist_entry("foo", "Foo", "A"), playlist_entry("bar", "Bar", "A")),
+    )
+
+    output = capsys.readouterr().out
+    foo, bar = link("Foo.m4a", f"{MUSIC}foo"), link("Bar.m4a", f"{MUSIC}bar")
+    assert f"[1/2] Already exists: {foo} [S/r/sa/ra] " in output
+    assert f"[2/2] Already exists: {bar} [S/r/sa/ra] " in output
+    assert f"[1/2] Already exists, skipped: {foo}\n" in output
+    assert f"[2/2] Downloading: {bar}\n" in output
+
+
+def test_nothing_is_a_link_if_the_terminal_shows_only_text(
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TERM", "dumb")
+    terminal.will_answer()
+
     assert shown_with_an_extended_mix(tmp_path, capsys)[0] == f"[1/3] {CHANGED}"
 
 

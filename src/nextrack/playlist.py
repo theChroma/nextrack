@@ -95,6 +95,15 @@ class Track:
         return " - ".join(filter(None, (", ".join(self.artists), self.title)))
 
     @property
+    def url(self) -> str | None:
+        """Where to listen to the Track. None if there is no video."""
+        if self.video_id is None:
+            return None
+        # YouTube Music does not play a Greyed-out Track, but YouTube itself may.
+        host = "www.youtube.com" if self.greyed_out else "music.youtube.com"
+        return f"https://{host}/watch?v={self.video_id}"
+
+    @property
     def has_known_artists(self) -> bool:
         return bool(self.artists) and self.artists != _NO_NAME
 

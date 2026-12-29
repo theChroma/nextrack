@@ -31,6 +31,6 @@ def cache_directory(
 
 
 @pytest.fixture(autouse=True)
-def no_colors(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Makes the output the same whatever terminal the tests run in."""
-    monkeypatch.setenv("NO_COLOR", "1")
+def plain_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Makes the output the same whatever terminal the tests run in: no colors and no links."""
+    monkeypatch.setenv("TERM", "dumb")
