@@ -24,6 +24,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.14"
+      # Otherwise the GitHub Release and the package on PyPI would have different versions.
+      - name: Check that the tag matches the version in pyproject.toml
+        if: github.event_name == 'push'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(uv version --short)"
       # The Python of the runner would tie the executable to Linux systems as new as the runner.
       - name: Build the executable
         run: uv run --locked --managed-python --no-dev --group build pyinstaller nextrack.spec

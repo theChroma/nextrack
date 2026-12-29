@@ -92,7 +92,18 @@ The Live tests workflow runs the tests against the real YouTube every Friday. It
 
 ### Release
 
-Pushing a tag such as `v0.1.0` builds the executables for Windows and Linux and publishes them as a GitHub Release, together with the licenses. It also publishes the package on [PyPI](https://pypi.org/project/nextrack/), so raise the version in `pyproject.toml` first: PyPI accepts each version only once. Started by hand, the Release workflow only builds them, for trying them out. To build the one for your own system into `dist/`:
+Raise the version, then push a tag with the same version, here for the step from 1.0.1 to 1.1.0:
+
+```
+uv version --bump minor   # or patch, major
+git commit -m "chore: release v1.1.0" pyproject.toml uv.lock
+git tag v1.1.0
+git push origin main v1.1.0
+```
+
+The tag starts the Release workflow. It builds the executables for Windows and Linux and publishes them as a GitHub Release, together with the licenses. It also publishes the package on [PyPI](https://pypi.org/project/nextrack/), which accepts each version only once. If the tag does not match the version in `pyproject.toml`, the workflow fails and publishes nothing.
+
+Started by hand, the workflow only builds the executables, for trying them out. To build the one for your own system into `dist/`:
 
 ```
 uv run --managed-python --no-dev --group build pyinstaller nextrack.spec
