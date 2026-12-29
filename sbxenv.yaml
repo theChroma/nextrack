@@ -1,9 +1,6 @@
 schemaVersion: "1"
 name: nextrack
 workspace: .
-lifecycle:
-  postCreate:
-    - name: Allow YouTube
-      command: sbx policy allow network --sandbox nextrack "music.youtube.com,www.youtube.com,*.googlevideo.com,i.ytimg.com,*.googleusercontent.com"
-    - name: Install ffmpeg
-      command: sbx exec nextrack sudo sh -c "apt-get update && apt-get install -y ffmpeg"
+kits:
+  - source: ./sbx/kits/youtube
+  - source: ./sbx/kits/ffmpeg
