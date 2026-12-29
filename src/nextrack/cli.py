@@ -10,6 +10,7 @@ import shutil
 import sys
 from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any, NoReturn, Protocol
 
@@ -202,6 +203,12 @@ def _parser() -> argparse.ArgumentParser:
     options = parser.add_argument_group("Options")
     arguments.add_argument("playlist_url", metavar="playlist-url", help="Link to the playlist")
     options.add_argument("-h", "--help", action="help", help="Show this help and exit")
+    options.add_argument(
+        "--version",
+        action="version",
+        version=f"nextrack {version('nextrack')}",
+        help="Show the version and exit",
+    )
     options.add_argument(
         "-o",
         "--output",

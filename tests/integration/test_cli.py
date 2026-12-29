@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import time
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -983,6 +984,7 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         "--refresh",
         "--yes",
         "--dry-run",
+        "--version",
     ):
         assert option in help_text
 
@@ -1013,6 +1015,16 @@ def test_help_ends_with_the_legal_notice(capsys: pytest.CaptureFixture[str]) -> 
         "You may redistribute it under the terms of that license:\n"
         "https://github.com/theChroma/nextrack/blob/main/LICENSE\n"
     )
+
+
+def test_version_is_that_of_the_project(capsys: pytest.CaptureFixture[str]) -> None:
+    project = tomllib.loads((Path(__file__).parents[2] / "pyproject.toml").read_text("utf-8"))
+
+    with pytest.raises(SystemExit) as exit_info:
+        nextrack("--version")
+
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out == f"nextrack {project['project']['version']}\n"
 
 
 @pytest.fixture
