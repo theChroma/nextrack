@@ -1,0 +1,22 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: ffmpeg
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      install:
+        # The package sources of the sandbox image
+        allow:
+          - deb.debian.org
+          - dhi.io
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        # Install commands finish before the claude kit starts its background
+        # apt-get update, so they do not compete for the apt lock.
+        - command: apt-get update && apt-get install -y ffmpeg
+          user: "0"
+          description: Install ffmpeg
