@@ -9,7 +9,18 @@ Finding, downloading and tagging the Extended Mix of every Track by hand is tedi
 - **A Playlist that can keep growing**: add Tracks to it and run nextrack again. If you skip the files you already have, only the new ones are downloaded.
 - **No login**: the Playlist only has to be public or unlisted, and nextrack never changes it.
 
-[How nextrack works](docs/how-it-works.md) explains the steps of a run and the reasons behind them.
+**On this page**
+
+- [Install](#install): [as an executable](#as-an-executable) or [with uv](#with-uv)
+- [Use](#use), and what to do [if Tracks fail](#if-tracks-fail)
+- [Develop](#develop) and [release](#release)
+- [License](#license)
+
+**More documentation**
+
+- [Reference](docs/reference.md): all options, formats, file name templates and exit codes
+- [How nextrack works](docs/how-it-works.md): the steps of a run and the reasons behind them
+- [Glossary](GLOSSARY.md): what capitalized terms such as Track and Extended Mix mean
 
 ## Install
 
