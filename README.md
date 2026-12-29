@@ -1,6 +1,13 @@
 # nextrack
 
-Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio files with tags and a cover, without a login. Where there is an Extended Mix of a Track, you get that instead, and Duplicates are only downloaded once. The Playlist itself is never changed.
+Turns a YouTube Music Playlist into audio files for your DJ library, with the Extended Mix of each Track where there is one.
+
+Finding, downloading and tagging the Extended Mix of every Track by hand is tedious. nextrack does it for the whole Playlist:
+
+- **Extended Mixes without searching**: where YouTube Music has no Extended Mix, you get the Track as it is in the Playlist.
+- **Files ready for your library**: they are named the same way throughout, and have tags and a cover. Duplicates are only downloaded once.
+- **A Playlist that can keep growing**: add Tracks to it and run nextrack again. If you skip the files you already have, only the new ones are downloaded.
+- **No login**: the Playlist only has to be public or unlisted, and nextrack never changes it.
 
 [How nextrack works](docs/how-it-works.md) explains the steps of a run and the reasons behind them.
 
