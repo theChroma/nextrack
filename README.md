@@ -29,82 +29,36 @@ uv tool install git+https://github.com/theChroma/nextrack
 ## Use
 
 ```
-nextrack <playlist-url> [options]
+nextrack "<playlist-url>"
 ```
 
-Put the URL in quotes if it contains an `&`.
-
-nextrack first shows what it is going to do with each Track, and downloads once you confirm. `--yes` downloads without asking, which is necessary where there is no terminal, for example in a script.
-
-| Option | Default | Meaning |
-|---|---|---|
-| `-o`, `--output` | current directory | Target directory |
-| `--format` | `m4a` | `best`, `aac`, `alac`, `flac`, `m4a`, `mp3`, `opus`, `vorbis` or `wav`. `best` keeps whatever YouTube has |
-| `--audio-quality` | `0` | `0` (best) to `10`, or a bitrate such as `320K`. Has no effect on lossless formats and on audio that is copied unchanged, as is usual for `m4a`, `aac`, `opus` and `best` |
-| `--filename-template` | `Artist 1, Artist 2 - Title` | File name in [yt-dlp's template syntax](https://github.com/yt-dlp/yt-dlp#output-template), see below |
-| `--no-embed-metadata` | tags on | Leave out title, artists, album and year |
-| `--no-embed-thumbnail` | cover on | Leave out the cover |
-| `--no-extended-search` | search on | Do not search for Extended Mixes; download each Track as it is |
-| `--on-conflict` | `ask` | What to do with files that already exist: `ask`, `skip` or `replace`, see below |
-| `--refresh` | off | Search for all Extended Mixes again instead of using remembered search results, see below |
-| `-y`, `--yes` | off | Download without asking for confirmation. What happens to files that already exist is up to `--on-conflict` |
-| `--dry-run` | off | Only show what is otherwise shown before the first download: which version of each Track would be downloaded, which Tracks are Duplicates, which files already exist and which Tracks would get the same file name. Download nothing and ask nothing |
-
-Tracks that YouTube Music does not assign to an album, such as most videos, have no album and year. `wav` files cannot carry a cover.
-
-### Extended Mixes
-
-nextrack looks for a longer version of the same recording by the same artists. When in doubt you get the Track itself, as you do for videos uploaded by ordinary users. [Finding the Extended Mix](docs/how-it-works.md#finding-the-extended-mix) explains the rules. The outcome is shown before the first download, and with `--dry-run` nothing else happens:
+nextrack first shows which version of each Track you will get, and downloads to the current directory once you confirm:
 
 ```
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
 [2/2] FISHER, Gotye, Chris Lake - Somebody
 ```
 
-In a terminal, each Track and each Extended Mix is a link wherever nextrack names it, also in questions and error messages. It leads to YouTube Music, or to YouTube for a Track that YouTube Music shows greyed out. Most terminals open it with Ctrl and a click; those that do not know links show just the text. Tracks for which you get a different version are shown in green. To switch the color off, set the environment variable `NO_COLOR` to `1`.
+Some common options to add:
 
-nextrack remembers for 7 days what its searches found, so a download after a dry run does not search again. `--refresh` searches again, for example for an Extended Mix that has just been released. The Playlist itself is always read anew. The results are in `nextrack/searches.db` in your cache directory, which is `%LOCALAPPDATA%` on Windows, and `$XDG_CACHE_HOME` or else `~/.cache` on other systems; you can delete the file at any time.
+| To | Add |
+|---|---|
+| only see what would be downloaded | `--dry-run` |
+| get MP3 files in the directory `music` | `--format mp3 -o music` |
+| be asked nothing and keep existing files, for example in a script | `--yes --on-conflict skip` |
+| get each Track as it is in the Playlist | `--no-extended-search` |
 
-### Duplicates
+The [reference](docs/reference.md) has all options, formats, file name templates and exit codes.
 
-If several Tracks lead to the same version, only the first one is downloaded, for example if the Playlist contains both a Track and its Extended Mix. [Recognizing Duplicates](docs/how-it-works.md#recognizing-duplicates) explains when two versions are the same. The same overview shows which Tracks these are:
+### If Tracks fail
 
-```
-[1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
-[2/2] Duplicate of [1/2]: Kevin McKay, Giovi - No Scrubs (Extended Mix)
-```
-
-If the first one turns out not to be available, the next one is downloaded in its place.
-
-### File names
-
-A template may contain directories, and the extension is added if it is missing:
-
-```
-nextrack <playlist-url> --filename-template "%(artist)s/%(release_year|Unknown)s - %(title)s"
-```
-
-These fields are known: `id`, `title`, `artist` (all of them, separated by commas), `artists` (a list, so that `%(artists.0)s` is the first one), `album`, `release_year` and `ext`. Any other field, and one that a Track lacks, comes out as `NA`, or as the text after the `|`; only yt-dlp's `autonumber` and `epoch` come out as numbers, which are of no use here. A directory whose name comes out empty is left out. Characters that Windows forbids are replaced. File systems allow 255 bytes per name; `%(title).200B` shortens a title to 200.
-
-### Existing files
-
-nextrack looks at every Track before the first download. If some of the files already exist, which is a conflict, it asks you about each of them: skip it, replace it, or do the same with all that remain. Once you have confirmed the download after that, you can leave it alone. `--on-conflict skip` and `--on-conflict replace` decide without asking. Without a terminal, `ask` skips the files.
-
-Only a file with the same name and the same extension counts as existing, and nextrack never deletes any other. A file is replaced once the new one is complete, so it stays if the download fails.
-
-If different Tracks would get the same file name, only the first one is downloaded, whatever `--on-conflict` says; upper and lower case do not matter. The others count as failed. To get all of them, add a field that tells them apart, such as `%(id)s`, to `--filename-template`.
-
-### Failures
-
-If a search or a download fails, nextrack goes on with the next Track. At the end it lists the Tracks that failed with the reasons, shows the command to run again, and exits with code 1. If you skip the files that are already there, the second run only downloads what is missing. If the search for the Extended Mix or its download fails, you do not get the Track itself instead.
+nextrack lists the Tracks that failed at the end, together with the command to run again. If you skip the files that are already there, the second run only downloads what is missing.
 
 YouTube changes often. If downloads keep failing, an update might help. Download the [latest release](https://github.com/theChroma/nextrack/releases/latest) again, or if you installed nextrack with uv:
 
 ```
 uv tool upgrade nextrack
 ```
-
-A Track that YouTube Music shows greyed out, and that YouTube does not play either, is reported as not available rather than as failed, because running nextrack again would not help. The exit code is 1 in that case, too.
 
 ## Develop
 
