@@ -54,7 +54,7 @@ Tracks that YouTube Music does not assign to an album, such as most videos, have
 
 ### Extended Mixes
 
-nextrack looks for the Extended Mix of a Track in its album first, and then among the songs of YouTube Music. It only takes one by the same artists that is longer and whose title differs in nothing but words such as "Extended Mix" or "Radio Edit": for "Foo (X Remix)" that is "Foo (X Extended Remix)", but not "Foo (Extended Mix)". Labels such as "(Official Video)" do not matter. When in doubt you get the Track itself, as you do for videos uploaded by ordinary users. The outcome is shown before the first download, and with `--dry-run` nothing else happens:
+nextrack looks for a longer version of the same recording by the same artists. When in doubt you get the Track itself, as you do for videos uploaded by ordinary users. [Finding the Extended Mix](docs/how-it-works.md#finding-the-extended-mix) explains the rules. The outcome is shown before the first download, and with `--dry-run` nothing else happens:
 
 ```
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
@@ -63,11 +63,11 @@ nextrack looks for the Extended Mix of a Track in its album first, and then amon
 
 In a terminal, each Track and each Extended Mix is a link wherever nextrack names it, also in questions and error messages. It leads to YouTube Music, or to YouTube for a Track that YouTube Music shows greyed out. Most terminals open it with Ctrl and a click; those that do not know links show just the text. Tracks for which you get a different version are shown in green. To switch the color off, set the environment variable `NO_COLOR` to `1`.
 
-nextrack remembers for 7 days what its searches found, so a download after a dry run does not search again. This includes searches that found no Extended Mix, but not those that failed. `--refresh` searches again, for example for an Extended Mix that has just been released. The Playlist itself is always read anew. The results are in `nextrack/searches.db` in your cache directory, which is `%LOCALAPPDATA%` on Windows and `~/.cache` elsewhere; you can delete the file at any time.
+nextrack remembers for 7 days what its searches found, so a download after a dry run does not search again. `--refresh` searches again, for example for an Extended Mix that has just been released. The Playlist itself is always read anew. The results are in `nextrack/searches.db` in your cache directory, which is `%LOCALAPPDATA%` on Windows, and `$XDG_CACHE_HOME` or else `~/.cache` on other systems; you can delete the file at any time.
 
 ### Duplicates
 
-If several Tracks lead to the same version, only the first one is downloaded, for example if the Playlist contains both a Track and its Extended Mix. Two versions are the same if they are the same entry of YouTube Music, or have the same artists and the same full title; upper and lower case do not matter. The same overview shows which Tracks these are:
+If several Tracks lead to the same version, only the first one is downloaded, for example if the Playlist contains both a Track and its Extended Mix. [Recognizing Duplicates](docs/how-it-works.md#recognizing-duplicates) explains when two versions are the same. The same overview shows which Tracks these are:
 
 ```
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
