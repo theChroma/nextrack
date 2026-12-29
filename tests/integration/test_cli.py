@@ -34,10 +34,10 @@ EXTENDED_MIX = "Kevin McKay, Giovi - No Scrubs (Extended Mix).m4a"
 
 
 class FakeYouTubeMusic:
-    """Answers like ytmusicapi, with recordings of a real public Playlist and the album of its song.
+    """Answers like ytmusicapi, with recordings of a real public playlist and the album of its song.
 
-    The search finds nothing, or if asked to, what the real one finds for the greyed-out Track:
-    its Extended Mix and other songs.
+    The search finds nothing, or if asked to, what the real one finds for the greyed-out track:
+    its extended mix and other songs.
     """
 
     def __init__(self, *, finds_extended_mix: bool = False) -> None:
@@ -48,7 +48,7 @@ class FakeYouTubeMusic:
 
     def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]:
         if playlistId != self.playlist["id"]:
-            # What ytmusicapi raises for a Playlist that is private or does not exist.
+            # What ytmusicapi raises for a playlist that is private or does not exist.
             raise KeyError("Unable to find 'contents' using path [...]")
         return {**self.playlist, "tracks": self.playlist["tracks"][:limit]}
 
@@ -159,8 +159,8 @@ def files_in(directory: Path) -> dict[str, str]:
 
 
 def failure_summary(errors: str) -> str:
-    """What nextrack says at the end of a run in which a single Track failed."""
-    return errors.split("1 Track failed:\n")[1]
+    """What nextrack says at the end of a run in which a single track failed."""
+    return errors.split("1 track failed:\n")[1]
 
 
 def test_extended_mix_is_downloaded_under_its_own_name(tmp_path: Path) -> None:
@@ -204,10 +204,10 @@ def test_track_whose_search_failed_is_not_downloaded_as_it_is(
     output, errors = capsys.readouterr()
     assert exit_code == 1
     assert set(files_in(tmp_path)) == {SONG, USER_UPLOAD, GREYED_OUT}
-    assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
+    assert "3 downloaded, 0 already there, 0 not available, 0 duplicates, 1 failed" in output
     summary = failure_summary(errors)
     assert (
-        "[2/4] Could not search for an Extended Mix of FISHER, Gotye, Chris Lake - Somebody: "
+        "[2/4] Could not search for an extended mix of FISHER, Gotye, Chris Lake - Somebody: "
         "Server returned HTTP 503: Service Unavailable." in summary
     )
 
@@ -244,7 +244,7 @@ def test_dry_run_shows_the_preferred_versions_and_downloads_nothing(
         "[2/4] FISHER, Gotye, Chris Lake - Somebody",
         "[3/4] Cr2 Records - Matt Sassari - Give It to Me - Full Vocal Mix",
         "[4/4] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
-        "Dry run: 1 Extended Mix, 0 Duplicates and 0 existing files found, nothing downloaded",
+        "Dry run: 1 extended mix, 0 duplicates and 0 existing files found, nothing downloaded",
     ]
     assert list(tmp_path.iterdir()) == []
 
@@ -262,7 +262,7 @@ def test_dry_run_goes_on_after_a_failed_search(
     assert "[2/4]" not in output
     assert "[4/4] Kevin McKay" in output
     summary = failure_summary(errors)
-    assert "[2/4] Could not search for an Extended Mix of FISHER" in summary
+    assert "[2/4] Could not search for an extended mix of FISHER" in summary
     assert "--dry-run" in summary.split("To try again, run:")[1]
 
 
@@ -279,7 +279,7 @@ def test_dry_run_without_a_search_shows_every_track_as_it_is(
 
 
 def playlist_entry(video_id: str | None, title: str, *artists: str) -> dict[str, Any]:
-    """An entry of a Playlist as ytmusicapi returns it, greyed out if it has no video ID."""
+    """An entry of a playlist as ytmusicapi returns it, greyed out if it has no video ID."""
     return {
         "videoId": video_id,
         "title": title,
@@ -298,7 +298,7 @@ def music_with(*entries: dict[str, Any], finds_extended_mix: bool = False) -> Fa
 
 
 BY_ID = ("--filename-template", "%(id)s")
-"""Keeps Duplicates from being skipped just because their file is there already."""
+"""Keeps duplicates from being skipped just because their file is there already."""
 
 
 def test_only_the_first_of_several_duplicates_is_downloaded(
@@ -318,7 +318,7 @@ def test_only_the_first_of_several_duplicates_is_downloaded(
     output = capsys.readouterr().out
     assert "[3/4] Duplicate of [1/4]: A - Foo\n" in output
     assert "[4/4] Duplicate of [1/4]: A - Foo\n" in output
-    assert "Done: 2 downloaded, 0 already there, 0 not available, 2 Duplicates" in output
+    assert "Done: 2 downloaded, 0 already there, 0 not available, 2 duplicates" in output
 
 
 def test_track_and_its_extended_mix_are_duplicates(
@@ -326,7 +326,7 @@ def test_track_and_its_extended_mix_are_duplicates(
 ) -> None:
     youtube_music = music_with(
         playlist_entry("track", "No Scrubs", "Kevin McKay", "Giovi"),
-        # The same entry as the search finds, although the Playlist credits it differently.
+        # The same entry as the search finds, although the playlist credits it differently.
         playlist_entry("oA4WPyknEwA", "No Scrubs - Extended", "Kevin McKay"),
         finds_extended_mix=True,
     )
@@ -370,7 +370,7 @@ def test_later_track_steps_in_for_an_unavailable_one(
         str(tmp_path),
         *BY_ID,
         youtube_music=youtube_music,
-        # YouTube lists a video for the second Track, but does not play it.
+        # YouTube lists a video for the second track, but does not play it.
         youtube=FakeYouTube(unplayable="greyed-out"),
     )
 
@@ -402,7 +402,7 @@ def test_duplicate_of_a_failed_track_is_not_tried_as_well(
     assert exit_code == 1
     assert files_in(tmp_path) == {}
     assert "[2/2] Duplicate of [1/2]: A - Foo\n" in output
-    assert "1 Track failed:" in errors
+    assert "1 track failed:" in errors
 
 
 def test_track_whose_file_already_exists_may_have_duplicates(
@@ -439,7 +439,7 @@ def test_dry_run_shows_the_duplicates(
         "[3/4] A - Foo",
         "[4/4] Duplicate of [1/4]: Kevin McKay, Giovi - No Scrubs (Official Video)"
         " -> Kevin McKay, Giovi - No Scrubs (Extended Mix)",
-        "Dry run: 2 Extended Mixes, 2 Duplicates and 0 existing files found, nothing downloaded",
+        "Dry run: 2 extended mixes, 2 duplicates and 0 existing files found, nothing downloaded",
     ]
     assert files_in(tmp_path) == {}
 
@@ -528,7 +528,7 @@ def test_failed_download_is_reported_at_the_end_and_the_others_go_on(
     output, errors = capsys.readouterr()
     assert exit_code == 1
     assert set(files_in(tmp_path)) == {SONG, USER_UPLOAD, GREYED_OUT}
-    assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
+    assert "3 downloaded, 0 already there, 0 not available, 0 duplicates, 1 failed" in output
     summary = failure_summary(errors)
     assert (
         "[2/4] Download failed: FISHER, Gotye, Chris Lake - Somebody (HTTP Error 403: Forbidden)"
@@ -539,7 +539,7 @@ def test_failed_download_is_reported_at_the_end_and_the_others_go_on(
 def test_run_goes_on_if_a_file_cannot_be_saved(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # A file is in the place of the directory for this Track.
+    # A file is in the place of the directory for this track.
     (tmp_path / "FISHER").write_text("mine")
 
     exit_code = nextrack(
@@ -550,7 +550,7 @@ def test_run_goes_on_if_a_file_cannot_be_saved(
     assert exit_code == 1
     assert files_in(tmp_path)["FISHER"] == "mine"
     assert "Kevin McKay/greyed-out.m4a" in files_in(tmp_path)
-    assert "3 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
+    assert "3 downloaded, 0 already there, 0 not available, 0 duplicates, 1 failed" in output
     summary = failure_summary(errors)
     assert "[2/4] Could not save the file: FISHER, Gotye, Chris Lake - Somebody (" in summary
 
@@ -728,7 +728,7 @@ def test_answer_that_is_not_json_gives_a_clear_message(
     exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=ErrorPage())
 
     assert exit_code == 1
-    assert "YouTube Music did not return this Playlist" in capsys.readouterr().err
+    assert "YouTube Music did not return this playlist" in capsys.readouterr().err
 
 
 def test_link_without_a_playlist_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
@@ -736,7 +736,7 @@ def test_link_without_a_playlist_is_a_usage_error(capsys: pytest.CaptureFixture[
         nextrack("https://music.youtube.com/watch?v=cS-kmwDhBAQ")
 
     assert exit_info.value.code == 2
-    assert "not a link to a YouTube Music Playlist" in capsys.readouterr().err
+    assert "not a link to a YouTube Music playlist" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("target", ["file", "file/new/library"])
@@ -1110,7 +1110,7 @@ def test_tracks_are_downloaded_once_the_user_confirms(
     before, _ = capsys.readouterr().out.split("Downloading:", maxsplit=1)
     overview, question = before.split("0 existing files found\n")
     assert "[4/4] Kevin McKay, Giovi - No Scrubs\n" in overview
-    assert "Download 4 Tracks? [Y/n]" in question
+    assert "Download 4 tracks? [Y/n]" in question
 
 
 @pytest.mark.parametrize("answers", [["n"], ["No"], []])
@@ -1139,7 +1139,7 @@ def test_user_confirms_after_deciding_about_the_existing_files(
     nextrack(URL, "-o", str(with_three_conflicts(tmp_path)), confirmed=False)
 
     assert replaced_in(tmp_path) == []
-    assert "Download 2 Tracks? [Y/n]" in capsys.readouterr().out
+    assert "Download 2 tracks? [Y/n]" in capsys.readouterr().out
     assert terminal.unused_answers == []
 
 
@@ -1238,7 +1238,7 @@ def test_of_different_tracks_with_the_same_file_name_only_the_first_is_downloade
     output, errors = capsys.readouterr()
     assert exit_code == 1
     assert files_in(tmp_path) == {"Foo.m4a": "audio of first", "Bar.m4a": "audio of third"}
-    assert "2 downloaded, 0 already there, 0 not available, 0 Duplicates, 1 failed" in output
+    assert "2 downloaded, 0 already there, 0 not available, 0 duplicates, 1 failed" in output
     summary = failure_summary(errors)
     assert "[2/3] Same file name as [1/3]: B - FOO and A - Foo would both be FOO.m4a." in summary
     assert "--filename-template" in summary.split("To try again")[0]
@@ -1404,7 +1404,7 @@ def test_dry_run_shows_existing_files_and_asks_nothing(
     assert exit_code == 0
     assert f"[2/4] FISHER, Gotye, Chris Lake - Somebody (already exists: {MUSIC_VIDEO})\n" in output
     assert f"No Scrubs (Extended Mix) (already exists: {EXTENDED_MIX})\n" in output
-    assert "1 Extended Mix, 0 Duplicates and 2 existing files found, nothing downloaded" in output
+    assert "1 extended mix, 0 duplicates and 2 existing files found, nothing downloaded" in output
     assert set(files_in(tmp_path).values()) == {"mine"}
     assert terminal.unused_answers == ["unused"]
 
@@ -1418,7 +1418,7 @@ def colors(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def shown_with_an_extended_mix(directory: Path, capsys: pytest.CaptureFixture[str]) -> list[str]:
-    """What a dry run says about a Track with an Extended Mix, a Duplicate and any other Track."""
+    """What a dry run says about a track with an extended mix, a duplicate and any other track."""
     nextrack(
         URL,
         "-o",
@@ -1564,7 +1564,7 @@ def test_failed_tracks_are_links_right_away_and_at_the_end(
     errors = capsys.readouterr().err
     save = link("A - Save", f"{MUSIC}save")
     for message in (
-        f"[1/5] Could not search for an Extended Mix of {link('A - Search', f'{MUSIC}search')}: ",
+        f"[1/5] Could not search for an extended mix of {link('A - Search', f'{MUSIC}search')}: ",
         f"[2/5] Download failed: {link('A - Download', f'{MUSIC}download')} (",
         f"[3/5] Conversion failed: {link('A - Convert', f'{MUSIC}convert')} (",
         f"[4/5] Could not save the file: {save} (",
@@ -1662,7 +1662,7 @@ def test_download_starts_with_the_output_of_the_dry_run(
             ),
         )
         output, errors = capsys.readouterr()
-        return output, errors.split("\n1 Track failed:")[0]
+        return output, errors.split("\n1 track failed:")[0]
 
     dry_output, dry_errors = run("--dry-run")
     output, errors = run()
@@ -1861,7 +1861,7 @@ def test_download_after_a_dry_run_does_not_search_again(tmp_path: Path) -> None:
 
     exit_code = nextrack(URL, "-o", str(tmp_path), youtube_music=BrokenSearch())
 
-    # The others are remembered as well, although they have no Extended Mix.
+    # The others are remembered as well, although they have no extended mix.
     assert exit_code == 0
     assert set(files_in(tmp_path)) == {SONG, MUSIC_VIDEO, USER_UPLOAD, EXTENDED_MIX}
 

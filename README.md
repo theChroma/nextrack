@@ -1,18 +1,18 @@
 # nextrack
 
-Turns a YouTube Music Playlist into audio files for your DJ library, with the Extended Mix of each Track where there is one.
+Turns a YouTube Music playlist into audio files for your DJ library, with the extended mix of each track where there is one.
 
-Finding, downloading and tagging the Extended Mix of every Track by hand is tedious. nextrack does it for the whole Playlist:
+Finding, downloading and tagging the extended mix of every track by hand is tedious. nextrack does it for the whole playlist:
 
-- **Extended Mixes without searching**: where YouTube Music has no Extended Mix, you get the Track as it is in the Playlist.
+- **Extended mixes without searching**: where YouTube Music has no extended mix, you get the track as it is in the playlist.
 - **Files ready for your library**: they are named the same way throughout, and have tags and a cover. Duplicates are only downloaded once.
-- **A Playlist that can keep growing**: add Tracks to it and run nextrack again. If you skip the files you already have, only the new ones are downloaded.
-- **No login**: the Playlist only has to be public or unlisted, and nextrack never changes it.
+- **A playlist that can keep growing**: add tracks to it and run nextrack again. If you skip the files you already have, only the new ones are downloaded.
+- **No login**: the playlist only has to be public or unlisted, and nextrack never changes it.
 
 **On this page**
 
 - [Install](#install): [as an executable](#as-an-executable) or [with uv](#with-uv)
-- [Use](#use), and what to do [if Tracks fail](#if-tracks-fail)
+- [Use](#use), and what to do [if tracks fail](#if-tracks-fail)
 - [Develop](#develop) and [release](#release)
 - [License](#license)
 
@@ -20,7 +20,7 @@ Finding, downloading and tagging the Extended Mix of every Track by hand is tedi
 
 - [Reference](docs/reference.md): all options, formats, file name templates and exit codes
 - [How nextrack works](docs/how-it-works.md): the steps of a run and the reasons behind them
-- [Glossary](GLOSSARY.md): what capitalized terms such as Track and Extended Mix mean
+- [Glossary](GLOSSARY.md): what terms such as track and extended mix mean
 
 ## Install
 
@@ -50,7 +50,7 @@ uv tool install git+https://github.com/theChroma/nextrack
 nextrack "<playlist-url>"
 ```
 
-nextrack first shows which version of each Track you will get, and downloads to the current directory once you confirm:
+nextrack first shows which version of each track you will get, and downloads to the current directory once you confirm:
 
 ```
 [1/2] Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)
@@ -64,13 +64,13 @@ Some common options to add:
 | only see what would be downloaded | `--dry-run` |
 | get MP3 files in the directory `music` | `--format mp3 -o music` |
 | be asked nothing and keep existing files, for example in a script | `--yes --on-conflict skip` |
-| get each Track as it is in the Playlist | `--no-extended-search` |
+| get each track as it is in the playlist | `--no-extended-search` |
 
 The [reference](docs/reference.md) has all options, formats, file name templates and exit codes.
 
-### If Tracks fail
+### If tracks fail
 
-nextrack lists the Tracks that failed at the end, together with the command to run again. If you skip the files that are already there, the second run only downloads what is missing.
+nextrack lists the tracks that failed at the end, together with the command to run again. If you skip the files that are already there, the second run only downloads what is missing.
 
 YouTube changes often. If downloads keep failing, an update might help. Download the [latest release](https://github.com/theChroma/nextrack/releases/latest) again, or if you installed nextrack with uv:
 

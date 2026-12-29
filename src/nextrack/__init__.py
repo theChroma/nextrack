@@ -1,1 +1,1 @@
-"""Downloads the Tracks of a YouTube Music Playlist as audio files."""
+"""Downloads the tracks of a YouTube Music playlist as audio files."""

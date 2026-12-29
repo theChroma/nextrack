@@ -95,7 +95,7 @@ def main(
     try:
         playlist_id = playlist_id_from_url(args.playlist_url)
     except InvalidPlaylistUrl:
-        parser.error(f"not a link to a YouTube Music Playlist: {args.playlist_url}")
+        parser.error(f"not a link to a YouTube Music playlist: {args.playlist_url}")
 
     # yt-dlp needs both; they are installed together.
     for program in ("ffmpeg", "ffprobe"):
@@ -121,7 +121,7 @@ def main(
     exit_code = 0
     try:
         playlist = read_playlist(youtube_music, youtube, playlist_id)
-        print(f"{playlist.title}: {_counted(len(playlist.tracks), 'Track', 'Tracks')}")
+        print(f"{playlist.title}: {_counted(len(playlist.tracks), 'track', 'tracks')}")
         settings = PlanSettings(
             args.output,
             args.format,
@@ -168,14 +168,14 @@ class _KeepLinesOfEpilog(argparse.HelpFormatter):
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nextrack",
-        description="Download the audio of every Track in a YouTube Music Playlist: "
-        "of its Extended Mix if there is one, otherwise of the Track itself. "
+        description="Download the audio of every track in a YouTube Music playlist: "
+        "of its extended mix if there is one, otherwise of the track itself. "
         "Duplicates are only downloaded once. "
-        "The Playlist has to be public or unlisted, and is never changed.",
+        "The playlist has to be public or unlisted, and is never changed.",
         epilog=_LEGAL_NOTICE,
         formatter_class=_KeepLinesOfEpilog,
     )
-    parser.add_argument("playlist_url", metavar="playlist-url", help="link to the Playlist")
+    parser.add_argument("playlist_url", metavar="playlist-url", help="link to the playlist")
     parser.add_argument(
         "-o",
         "--output",
@@ -221,7 +221,7 @@ def _parser() -> argparse.ArgumentParser:
         "--no-extended-search",
         dest="extended_search",
         action="store_false",
-        help="do not search for Extended Mixes; download each Track as it is",
+        help="do not search for extended mixes; download each track as it is",
     )
     parser.add_argument(
         "--on-conflict",
@@ -233,7 +233,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--refresh",
         action="store_true",
-        help="search for all Extended Mixes again, instead of using the search results of the "
+        help="search for all extended mixes again, instead of using the search results of the "
         "last 7 days",
     )
     parser.add_argument(
@@ -247,8 +247,8 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help="only show what is otherwise shown before the first download: which version of each "
-        "Track would be downloaded, which Tracks are Duplicates, which files already exist and "
-        "which Tracks would get the same file name. Download nothing and ask nothing",
+        "track would be downloaded, which tracks are duplicates, which files already exist and "
+        "which tracks would get the same file name. Download nothing and ask nothing",
     )
     return parser
 
@@ -313,8 +313,8 @@ def _show_plans(plans: Iterable[Plan], failures: "_Failures", *, dry_run: bool) 
                     existing += 1
                 print(f"{plan.position} {shown}", flush=True)
     found = (
-        f"{_counted(extended, 'Extended Mix', 'Extended Mixes')}, "
-        f"{_counted(duplicates, 'Duplicate', 'Duplicates')} and "
+        f"{_counted(extended, 'extended mix', 'extended mixes')}, "
+        f"{_counted(duplicates, 'duplicate', 'duplicates')} and "
         f"{_counted(existing, 'existing file', 'existing files')} found"
     )
     print(f"Dry run: {found}, nothing downloaded" if dry_run else found, flush=True)
@@ -385,12 +385,12 @@ def _download(
             if mention_quality and audio.copied:
                 print(
                     "Note: --audio-quality has no effect on audio that is copied unchanged, "
-                    "as for this Track."
+                    "as for this track."
                 )
                 mention_quality = False
     print(
         f"Done: {downloaded} downloaded, {skipped} already there, {unavailable} not available, "
-        f"{_counted(duplicates, 'Duplicate', 'Duplicates')}, {len(failures)} failed"
+        f"{_counted(duplicates, 'duplicate', 'duplicates')}, {len(failures)} failed"
     )
     return 1 if unavailable else 0
 
@@ -400,7 +400,7 @@ def _linked_name(plan: Download) -> str:
 
 
 def _confirmed(downloads: int) -> bool:
-    question = f"Download {_counted(downloads, 'Track', 'Tracks')}? [Y/n] "
+    question = f"Download {_counted(downloads, 'track', 'tracks')}? [Y/n] "
     return _answer(question, _CONFIRMATIONS, if_input_ends="no") == "yes"
 
 
@@ -420,7 +420,7 @@ _CONFLICT_CHOICES = {
 
 
 def _ask_what_to_skip(conflicts: Sequence[Download]) -> list[Download]:
-    """The Conflicts in which the user wants to keep the existing file."""
+    """The conflicts in which the user wants to keep the existing file."""
     if not conflicts:
         return []
     print(f"{_counted(len(conflicts), 'file', 'files')} already there. Your choices for each:")
@@ -457,7 +457,7 @@ def _answer(question: str, answers: Mapping[str, str], *, if_input_ends: str) ->
 
 
 class _Failures:
-    """The Tracks that failed. Each is reported right away, and all of them again at the end."""
+    """The tracks that failed. Each is reported right away, and all of them again at the end."""
 
     def __init__(self) -> None:
         self._messages: list[str] = []
@@ -472,7 +472,7 @@ class _Failures:
         self._update_might_help |= update_might_help
 
     def show(self, argv: Sequence[str]) -> None:
-        print_error(f"\n{_counted(len(self), 'Track', 'Tracks')} failed:")
+        print_error(f"\n{_counted(len(self), 'track', 'tracks')} failed:")
         for message in self._messages:
             print_error(f"  {message}")
         print_error(f"To try again, run:\n  {_command(argv)}")

@@ -160,7 +160,7 @@ def entry(video_id: str | None, title: str, artist: str = "Artist") -> dict[str,
 
 
 def tracks(entries: list[dict[str, Any]], videos: list[Video]) -> tuple[Track, ...]:
-    """The Tracks nextrack sees, given what YouTube Music and YouTube list for a Playlist."""
+    """The tracks nextrack sees, given what YouTube Music and YouTube list for a playlist."""
 
     class YouTubeMusic:
         def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]:
@@ -266,7 +266,7 @@ def test_channel_name_is_used_where_youtube_music_reports_null() -> None:
         ("MUSIC_VIDEO_TYPE_ATV", False),
         ("MUSIC_VIDEO_TYPE_OMV", False),
         ("MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC", False),
-        # Greyed-out Tracks have no type, whatever they are.
+        # Greyed-out tracks have no type, whatever they are.
         (None, False),
     ],
 )

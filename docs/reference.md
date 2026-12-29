@@ -4,9 +4,9 @@
 nextrack <playlist-url> [options]
 ```
 
-`<playlist-url>` is a link to a public or unlisted Playlist on YouTube Music or YouTube, which contains `list=`. Put it in quotes if it contains an `&`.
+`<playlist-url>` is a link to a public or unlisted playlist on YouTube Music or YouTube, which contains `list=`. Put it in quotes if it contains an `&`.
 
-Capitalized terms such as Track, Extended Mix and Duplicate are defined in the [glossary](../GLOSSARY.md).
+Terms such as track, extended mix and duplicate are defined in the [glossary](../GLOSSARY.md).
 
 ## Options
 
@@ -18,9 +18,9 @@ Capitalized terms such as Track, Extended Mix and Duplicate are defined in the [
 | `--filename-template` | `Artist 1, Artist 2 - Title` | File name, see [File name templates](#file-name-templates) |
 | `--no-embed-metadata` | tags on | Leave out title, artists, album and year |
 | `--no-embed-thumbnail` | cover on | Leave out the cover |
-| `--no-extended-search` | search on | Do not search for Extended Mixes; download each Track as it is |
+| `--no-extended-search` | search on | Do not search for extended mixes; download each track as it is |
 | `--on-conflict` | `ask` | What to do with files that already exist: `ask`, `skip` or `replace`, see [Existing files](#existing-files) |
-| `--refresh` | off | Search for all Extended Mixes again instead of using [remembered searches](#remembered-searches) |
+| `--refresh` | off | Search for all extended mixes again instead of using [remembered searches](#remembered-searches) |
 | `-y`, `--yes` | off | Download without asking for confirmation. Necessary where there is no terminal, except with `--dry-run`. What happens to files that already exist is up to `--on-conflict` |
 | `--dry-run` | off | Only show the [overview](#overview). Download nothing and ask nothing |
 | `-h`, `--help` | | Show the options and exit |
@@ -78,22 +78,22 @@ For "No Scrubs" by Kevin McKay and Giovi, with the ID `abc123` and without an al
 - **Forbidden characters**: characters that Windows forbids are replaced on every system.
 - **Length**: file systems allow 255 bytes per name. `%(title).200B` shortens a title to 200. The default name is shortened automatically.
 
-If different Tracks would get the same file name, only the first one is downloaded, whatever `--on-conflict` says; upper and lower case do not matter. The others count as failed. A field that tells them apart, such as `%(id)s`, avoids this.
+If different tracks would get the same file name, only the first one is downloaded, whatever `--on-conflict` says; upper and lower case do not matter. The others count as failed. A field that tells them apart, such as `%(id)s`, avoids this.
 
 ## Overview
 
-Before the first download, nextrack shows a line for each Track. With `--dry-run` it stops after that.
+Before the first download, nextrack shows a line for each track. With `--dry-run` it stops after that.
 
 | Line | Meaning |
 |---|---|
-| `[1/9] Artist - Title` | The Track itself is downloaded |
-| `[1/9] Artist - Title -> Artist - Title (Extended Mix)` | Its Extended Mix is downloaded. The line is green |
-| `[2/9] Duplicate of [1/9]: …` | [Leads to the same version](how-it-works.md#recognizing-duplicates) as an earlier Track, and is not downloaded again |
+| `[1/9] Artist - Title` | The track itself is downloaded |
+| `[1/9] Artist - Title -> Artist - Title (Extended Mix)` | Its extended mix is downloaded. The line is green |
+| `[2/9] Duplicate of [1/9]: …` | [Leads to the same version](how-it-works.md#recognizing-duplicates) as an earlier track, and is not downloaded again |
 | `… (already exists: <file>)` | There is a file with this name already, see [Existing files](#existing-files) |
-| `[3/9] Not available: … (<reason>)` | YouTube Music shows the Track greyed out, and YouTube does not play it either |
-| `[4/9] <error>` | Failed, for example because the search did or because an earlier Track has the same file name |
+| `[3/9] Not available: … (<reason>)` | YouTube Music shows the track greyed out, and YouTube does not play it either |
+| `[4/9] <error>` | Failed, for example because the search did or because an earlier track has the same file name |
 
-In a terminal, each Track and each Extended Mix is a link wherever nextrack names it, also in questions and error messages. It leads to YouTube Music, or to YouTube for a Track that YouTube Music shows greyed out. Most terminals open it with Ctrl and a click; those that do not know links show just the text.
+In a terminal, each track and each extended mix is a link wherever nextrack names it, also in questions and error messages. It leads to YouTube Music, or to YouTube for a track that YouTube Music shows greyed out. Most terminals open it with Ctrl and a click; those that do not know links show just the text.
 
 ## Existing files
 
@@ -116,19 +116,19 @@ The answers to `ask`:
 
 ## Failures
 
-If a search or a download fails, nextrack goes on with the next Track. At the end it lists the Tracks that failed with the reasons, and shows the command to run again. If the search for the Extended Mix or its download fails, you do not get the Track itself instead.
+If a search or a download fails, nextrack goes on with the next track. At the end it lists the tracks that failed with the reasons, and shows the command to run again. If the search for the extended mix or its download fails, you do not get the track itself instead.
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| `0` | No Track failed, and all available ones were downloaded or already there. Also after a dry run or a declined download, unless a Track failed |
-| `1` | At least one Track failed or, except after a dry run or a declined download, was not available. Also if nextrack had to stop, for example because ffmpeg is missing, the Playlist cannot be read or you pressed Ctrl+C |
-| `2` | The command line is not valid, for example because of an unknown option or a link that does not lead to a Playlist |
+| `0` | No track failed, and all available ones were downloaded or already there. Also after a dry run or a declined download, unless a track failed |
+| `1` | At least one track failed or, except after a dry run or a declined download, was not available. Also if nextrack had to stop, for example because ffmpeg is missing, the playlist cannot be read or you pressed Ctrl+C |
+| `2` | The command line is not valid, for example because of an unknown option or a link that does not lead to a playlist |
 
 ## Remembered searches
 
-nextrack remembers for 7 days what its searches for Extended Mixes found. The Playlist itself is always read anew. `--refresh` searches again and replaces the remembered results.
+nextrack remembers for 7 days what its searches for extended mixes found. The playlist itself is always read anew. `--refresh` searches again and replaces the remembered results.
 
 | System | File |
 |---|---|

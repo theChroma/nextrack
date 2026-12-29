@@ -1,4 +1,4 @@
-"""Deciding what to do with each Track of a Playlist before the first download."""
+"""Deciding what to do with each track of a playlist before the first download."""
 
 import sys
 from collections.abc import Iterator
@@ -35,7 +35,7 @@ class PlanSettings:
 @dataclass(frozen=True)
 class Download:
     position: str
-    """Of the Track in the Playlist, such as [2/4]. The same in all of these."""
+    """Of the track in the playlist, such as [2/4]. The same in all of these."""
     track: Track
     preferred: Track
     format: str
@@ -62,7 +62,7 @@ class Duplicate:
     track: Track
     preferred: Track
     first: str
-    """The position of the Track whose Duplicate it is."""
+    """The position of the track whose duplicate it is."""
 
 
 @dataclass(frozen=True)
@@ -76,7 +76,7 @@ class Unavailable:
 class Failed:
     position: str
     reason: str
-    """Meant for stderr, because the Tracks in it may be links."""
+    """Meant for stderr, because the tracks in it may be links."""
     update_might_help: bool = False
 
 
@@ -90,7 +90,7 @@ def plan_downloads(
     youtube: AudioSource,
     memory: SearchMemory,
 ) -> Iterator[Plan]:
-    """The plan for each Track, in the order of the Playlist.
+    """The plan for each track, in the order of the playlist.
 
     Shows the progress if someone is watching.
     """
@@ -119,10 +119,10 @@ class _Planner:
         self._youtube = youtube
         self._memory = memory
         self._total = total
-        # Both without the Unavailable Tracks, because a later Track can step in for them.
+        # Both without the unavailable tracks, because a later track can step in for them.
         self._earlier = EarlierVersions()
         self._names: dict[str, tuple[str, Track]] = {}
-        """The Track that got the name, by the name without regard to case."""
+        """The track that got the name, by the name without regard to case."""
 
     def plan(self, number: int, track: Track) -> Plan:
         position = self._position(number)
@@ -133,7 +133,7 @@ class _Planner:
             except SearchFailed as error:
                 shown = linked(track, sys.stderr)
                 return Failed(
-                    position, f"Could not search for an Extended Mix of {shown}: {error}"
+                    position, f"Could not search for an extended mix of {shown}: {error}"
                 )
         if first := self._earlier.duplicate_of(preferred):
             return Duplicate(position, track, preferred, self._position(first))
@@ -142,7 +142,7 @@ class _Planner:
 
         format = self._settings.format
         failure = None
-        # Only YouTube knows the best format, and which Greyed-out Tracks are Unavailable Tracks.
+        # Only YouTube knows the best format, and which greyed-out tracks are unavailable tracks.
         if format == "best" or preferred.greyed_out:
             try:
                 best = self._youtube.best_format(_require_video(preferred))
@@ -165,9 +165,9 @@ class _Planner:
     def _existing_file(
         self, position: str, track: Track, preferred: Track, format: str
     ) -> AlreadyThere | None:
-        """The file of an Unavailable Track, unless the user wants a new one.
+        """The file of an unavailable track, unless the user wants a new one.
 
-        The Track does not claim it, because it can just as well be that of a later Track.
+        The track does not claim it, because it can just as well be that of a later track.
         """
         if format == "best" or self._settings.on_conflict == "replace":
             return None
@@ -177,9 +177,9 @@ class _Planner:
         return AlreadyThere(position, track, preferred, name)
 
     def _reserve_names(self, position: str, preferred: Track) -> None:
-        """For a Track that failed before its extension was known.
+        """For a track that failed before its extension was known.
 
-        Otherwise the next run would take the file of a different Track for that of this one.
+        Otherwise the next run would take the file of a different track for that of this one.
         """
         for extension in set(EXTENSIONS.values()):
             name = self._name(preferred, extension)

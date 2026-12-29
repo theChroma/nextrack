@@ -1,4 +1,4 @@
-"""Reading a Playlist, and the albums of its Tracks, from YouTube Music."""
+"""Reading a playlist, and the albums of its tracks, from YouTube Music."""
 
 import re
 from collections.abc import Iterator
@@ -19,11 +19,11 @@ ytmusicapi has no error of its own for this. It also happens if the answer is ju
 
 
 class InvalidPlaylistUrl(Exception):
-    """The given text is not a link to a YouTube Music Playlist."""
+    """The given text is not a link to a YouTube Music playlist."""
 
 
 class PlaylistUnreadable(Exception):
-    """YouTube Music did not hand out the Playlist. The message says why."""
+    """YouTube Music did not hand out the playlist. The message says why."""
 
 
 class AlbumUnreadable(Exception):
@@ -31,7 +31,7 @@ class AlbumUnreadable(Exception):
 
 
 class PlaylistSource(Protocol):
-    """The part of ytmusicapi that reads Playlists."""
+    """The part of ytmusicapi that reads playlists."""
 
     def get_playlist(self, playlistId: str, limit: int | None = 100) -> dict[str, Any]: ...
 
@@ -44,7 +44,7 @@ class AlbumSource(Protocol):
 
 @dataclass(frozen=True)
 class Video:
-    """An entry of a Playlist as YouTube lists it, rather than YouTube Music."""
+    """An entry of a playlist as YouTube lists it, rather than YouTube Music."""
 
     id: str
     title: str | None
@@ -77,18 +77,18 @@ class Track:
     title: str
     artists: tuple[str, ...]
     greyed_out: bool = False
-    """YouTube Music shows the Track but does not play it. YouTube itself may still do."""
+    """YouTube Music shows the track but does not play it. YouTube itself may still do."""
     album: str | None = None
     album_id: str | None = None
-    """None for a greyed-out Track of a Playlist, even if the name of the album is known."""
+    """None for a greyed-out track of a playlist, even if the name of the album is known."""
     cover_url: str | None = None
-    """The square Cover of an Album Track. None for any other Track."""
+    """The square cover of an album track. None for any other track."""
     year: int | None = None
     """When the album was released. Only the album itself says so; see with_year()."""
     duration: int | None = None
     """In seconds."""
     user_upload: bool = False
-    """A video uploaded by an ordinary user. Unknown for a greyed-out Track, and then False."""
+    """A video uploaded by an ordinary user. Unknown for a greyed-out track, and then False."""
 
     @property
     def label(self) -> str:
@@ -96,10 +96,10 @@ class Track:
 
     @property
     def url(self) -> str | None:
-        """Where to listen to the Track. None if there is no video."""
+        """Where to listen to the track. None if there is no video."""
         if self.video_id is None:
             return None
-        # YouTube Music does not play a Greyed-out Track, but YouTube itself may.
+        # YouTube Music does not play a greyed-out track, but YouTube itself may.
         host = "www.youtube.com" if self.greyed_out else "music.youtube.com"
         return f"https://{host}/watch?v={self.video_id}"
 
@@ -125,13 +125,13 @@ def track_from_entry(entry: dict[str, Any]) -> Track:
 
 
 def _cover_url(thumbnails: list[dict[str, Any]]) -> str | None:
-    """Entries only link to small versions of the Cover, but the size is part of the link."""
+    """Entries only link to small versions of the cover, but the size is part of the link."""
     square = [image["url"] for image in thumbnails if image["width"] == image["height"]]
     return re.sub(r"=w\d+-h\d+", "=w544-h544", square[-1]) if square else None
 
 
 def with_year(source: AlbumSource, track: Track) -> Track:
-    """Look up when the Track's album was released.
+    """Look up when the track's album was released.
 
     Raises AlbumUnreadable.
     """
@@ -142,7 +142,7 @@ def with_year(source: AlbumSource, track: Track) -> Track:
 
 
 def tracks_on_album(source: AlbumSource, album_id: str) -> tuple[Track, ...]:
-    """Everything on the album, in the form of Tracks, whether or not it is in the Playlist.
+    """Everything on the album, in the form of tracks, whether or not it is in the playlist.
 
     Raises AlbumUnreadable.
     """
@@ -183,11 +183,11 @@ def read_playlist(source: PlaylistSource, listing: VideoListing, playlist_id: st
     try:
         playlist = source.get_playlist(playlist_id, limit=None)
     except (YTMusicError, RequestException) as error:
-        raise PlaylistUnreadable(f"Could not read the Playlist: {error}") from error
+        raise PlaylistUnreadable(f"Could not read the playlist: {error}") from error
     except UNEXPECTED_ANSWER as error:
         raise PlaylistUnreadable(
-            "YouTube Music did not return this Playlist. "
-            "Check the link, and that the Playlist is public or unlisted."
+            "YouTube Music did not return this playlist. "
+            "Check the link, and that the playlist is public or unlisted."
         ) from error
     tracks = tuple(map(track_from_entry, playlist["tracks"]))
     if any(track.greyed_out or track.artists == _NO_NAME for track in tracks):
@@ -200,10 +200,10 @@ _NO_NAME = ("null",)
 
 
 def _completed(tracks: tuple[Track, ...], videos: list[Video]) -> tuple[Track, ...]:
-    """Fill in what YouTube Music leaves out: greyed-out Tracks have no video ID there.
+    """Fill in what YouTube Music leaves out: greyed-out tracks have no video ID there.
 
     Those are matched by title and channel. Videos without any counterpart are not added:
-    YouTube Music replaces some videos by the song, so they may be in the Playlist already
+    YouTube Music replaces some videos by the song, so they may be in the playlist already
     under another ID.
     """
     channels = {video.id: video.channel for video in videos}

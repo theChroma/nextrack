@@ -34,7 +34,7 @@ def highlighted(text: str) -> str:
 
 
 def linked(track: Track, stream: TextIO, text: str | None = None) -> str:
-    """The label of the Track, or the text that stands for it, as a link to the Track.
+    """The label of the track, or the text that stands for it, as a link to the track.
 
     It is only a link if there is a video and the stream it is meant for is a terminal.
     Terminals that do not know links show just the text.

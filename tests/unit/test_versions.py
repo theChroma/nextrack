@@ -1,4 +1,4 @@
-"""Which version of a Track nextrack prefers, and which versions it takes for the same."""
+"""Which version of a track nextrack prefers, and which versions it takes for the same."""
 
 import json
 from dataclasses import replace
@@ -186,7 +186,7 @@ def test_similar_title_is_not_that_of_the_extended_mix(title: str, candidate: st
 
 
 def test_label_is_left_out_of_the_search() -> None:
-    # With the label, YouTube Music often finds the video but not the Extended Mix.
+    # With the label, YouTube Music often finds the video but not the extended mix.
     class Literal(FakeYouTubeMusic):
         def search(self, query: str, filter: str) -> list[dict[str, Any]]:
             return [] if "Official" in query else super().search(query, filter)

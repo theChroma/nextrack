@@ -14,7 +14,7 @@ from nextrack.terminal import clear_progress, os_reason, print_error
 
 _LIFETIME = 7 * 24 * 60 * 60
 
-# Part of what is looked up, so that an update of nextrack that changes the form of a Track does
+# Part of what is looked up, so that an update of nextrack that changes the form of a track does
 # not come across results in the old one.
 _FORM = ",".join(field.name for field in fields(Track))
 

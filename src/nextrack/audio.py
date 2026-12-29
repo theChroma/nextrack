@@ -60,7 +60,7 @@ class AudioSource(Protocol):
         """
 
     def fetch(self, track: Track, settings: AudioSettings, directory: Path) -> Audio:
-        """Put the finished audio of the Track's video into the directory.
+        """Put the finished audio of the track's video into the directory.
 
         Raises DownloadFailed (as best_format() does) or ConversionFailed.
         """
