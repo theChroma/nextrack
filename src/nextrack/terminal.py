@@ -24,15 +24,27 @@ def os_reason(error: OSError) -> str:
 
 def highlighted(text: str) -> str:
     """The text in green, if the output goes to a terminal that shows colors."""
-    return f"\033[32m{text}\033[0m" if _shows_colors() else text
-
-
-def _shows_colors() -> bool:
     # See https://no-color.org.
-    if os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
+    if os.environ.get("NO_COLOR") or not _understands_sequences():
+        return text
+    return f"\033[32m{text}\033[0m"
+
+
+def linked(text: str, url: str | None) -> str:
+    """The text as a link, if there is a URL and the output goes to a terminal.
+
+    Terminals that do not know links show just the text.
+    """
+    if url is None or not _understands_sequences():
+        return text
+    return f"\033]8;;{url}\033\\{text}\033]8;;\033\\"
+
+
+def _understands_sequences() -> bool:
+    if os.environ.get("TERM") == "dumb":
         return False
     if os.name == "nt":
-        # The classic Windows console only shows colors if asked to. Without a console this fails.
+        # The classic Windows console only does so if asked to. Without a console this fails.
         with suppress(Exception):
             windows_enable_vt_mode()
     return bool(supports_terminal_sequences(sys.stdout))

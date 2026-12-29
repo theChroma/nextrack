@@ -44,11 +44,12 @@ from nextrack.playlist import (
     InvalidPlaylistUrl,
     PlaylistSource,
     PlaylistUnreadable,
+    Track,
     VideoListing,
     playlist_id_from_url,
     read_playlist,
 )
-from nextrack.terminal import highlighted, os_reason, print_error, someone_can_answer
+from nextrack.terminal import highlighted, linked, os_reason, print_error, someone_can_answer
 from nextrack.versions import SongSource
 from nextrack.youtube import YouTube
 
@@ -301,9 +302,9 @@ def _show_plans(plans: Iterable[Plan], failures: "_Failures", *, dry_run: bool) 
             case Failed() | Unavailable():
                 _report(plan, failures)
             case Duplicate() | Download() | AlreadyThere():
-                shown = plan.track.label
+                shown = _linked_label(plan.track)
                 if plan.preferred.label != plan.track.label:
-                    shown = highlighted(f"{shown} -> {plan.preferred.label}")
+                    shown = highlighted(f"{shown} -> {_linked_label(plan.preferred)}")
                     extended += 1
                 if isinstance(plan, Duplicate):
                     shown = f"Duplicate of {plan.first}: {shown}"
@@ -325,7 +326,12 @@ def _report(plan: Failed | Unavailable, failures: "_Failures") -> None:
     if isinstance(plan, Failed):
         failures.add(f"{plan.position} {plan.reason}", plan.update_might_help)
     else:
-        print(f"{plan.position} Not available: {plan.preferred.label} ({plan.reason})")
+        shown = _linked_label(plan.preferred)
+        print(f"{plan.position} Not available: {shown} ({plan.reason})")
+
+
+def _linked_label(track: Track) -> str:
+    return linked(track.label, track.url)
 
 
 def _download(

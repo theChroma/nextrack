@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -1410,8 +1411,8 @@ def test_dry_run_shows_existing_files_and_asks_nothing(
 
 @pytest.fixture
 def colors(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Makes nextrack believe that the terminal, if there is one, shows colors."""
-    monkeypatch.delenv("NO_COLOR")
+    """Makes nextrack believe that the terminal, if there is one, shows colors and links."""
+    monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.setenv("TERM", "xterm")
     monkeypatch.setattr(WINDOWS_VT_MODE, "value", True)
 
@@ -1437,12 +1438,20 @@ def shown_with_an_extended_mix(directory: Path, capsys: pytest.CaptureFixture[st
 CHANGED = "Kevin McKay, Giovi - No Scrubs -> Kevin McKay, Giovi - No Scrubs (Extended Mix)"
 
 
+def link(text: str, url: str) -> str:
+    return f"\033]8;;{url}\033\\{text}\033]8;;\033\\"
+
+
+def without_links(text: str) -> str:
+    return re.sub(r"\033\]8;;.*?\033\\", "", text)
+
+
 def test_tracks_with_a_different_preferred_version_are_highlighted(
     tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
     terminal.will_answer()
 
-    assert shown_with_an_extended_mix(tmp_path, capsys) == [
+    assert list(map(without_links, shown_with_an_extended_mix(tmp_path, capsys))) == [
         f"[1/3] \033[32m{CHANGED}\033[0m",
         f"[2/3] Duplicate of [1/3]: \033[32m{CHANGED}\033[0m",
         "[3/3] A - Bar",
@@ -1461,12 +1470,72 @@ def test_nothing_is_highlighted_if_colors_are_not_wanted(
     monkeypatch.setenv(*variable)
     terminal.will_answer()
 
-    assert shown_with_an_extended_mix(tmp_path, capsys)[0] == f"[1/3] {CHANGED}"
+    shown = shown_with_an_extended_mix(tmp_path, capsys)[0]
+    assert without_links(shown) == f"[1/3] {CHANGED}"
 
 
 def test_nothing_is_highlighted_without_a_terminal(
     tmp_path: Path, colors: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    assert shown_with_an_extended_mix(tmp_path, capsys)[0] == f"[1/3] {CHANGED}"
+
+
+def test_tracks_and_their_extended_mixes_are_links(
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("NO_COLOR", "1")
+    terminal.will_answer()
+    youtube_music = FakeYouTubeMusic(finds_extended_mix=True)
+    extended_id = youtube_music.found[0]["videoId"]
+
+    track, _, other = shown_with_an_extended_mix(tmp_path, capsys)
+
+    original = link("Kevin McKay, Giovi - No Scrubs", "https://music.youtube.com/watch?v=track")
+    extended = link(
+        "Kevin McKay, Giovi - No Scrubs (Extended Mix)",
+        f"https://music.youtube.com/watch?v={extended_id}",
+    )
+    assert track == f"[1/3] {original} -> {extended}"
+    assert other == f"[3/3] {link('A - Bar', 'https://music.youtube.com/watch?v=bar')}"
+
+
+def test_greyed_out_track_is_a_link_to_youtube_if_there_is_a_video(
+    tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.will_answer()
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        "--dry-run",
+        youtube_music=music_with(
+            playlist_entry(None, "No Scrubs", "Kevin McKay"),
+            playlist_entry(None, "Foo", "A"),
+        ),
+        youtube=FakeYouTube(unplayable="greyed-out"),
+    )
+
+    output = capsys.readouterr().out
+    greyed_out = link("Kevin McKay - No Scrubs", "https://www.youtube.com/watch?v=greyed-out")
+    assert f"[1/2] Not available: {greyed_out} (" in output
+    assert "[2/2] Not available: A - Foo (" in output
+
+
+def test_nothing_is_a_link_if_the_terminal_shows_only_text(
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("TERM", "dumb")
+    terminal.will_answer()
+
     assert shown_with_an_extended_mix(tmp_path, capsys)[0] == f"[1/3] {CHANGED}"
 
 
