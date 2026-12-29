@@ -3,7 +3,7 @@ name: Live tests
 # Apart from the CI workflow, so that a change at YouTube does not fail pull requests.
 on:
   schedule:
-    - cron: "23 5 * * 1" # Mondays, 05:23 UTC
+    - cron: "23 5 * * 5" # Fridays, 05:23 UTC
   workflow_dispatch:
 
 permissions:
