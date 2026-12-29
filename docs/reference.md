@@ -24,6 +24,7 @@ Terms such as track, extended mix and duplicate are defined in the [glossary](..
 | `-y`, `--yes` | Off | Download without asking for confirmation. Necessary where there is no terminal, except with `--dry-run`. What happens to files that already exist is up to `--on-conflict` |
 | `--dry-run` | Off | Only show the [overview](#overview). Download nothing and ask nothing |
 | `-h`, `--help` | | Show the options and exit |
+| `--version` | | Show the version and exit |
 
 ## Formats
 
