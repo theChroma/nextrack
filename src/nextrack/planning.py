@@ -1,5 +1,6 @@
 """Deciding what to do with each Track of a Playlist before the first download."""
 
+import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,7 +9,7 @@ from typing import Literal
 from nextrack.audio import EXTENSIONS, AudioSource, DownloadFailed, VideoUnplayable
 from nextrack.filenames import contains_year, file_name
 from nextrack.playlist import AlbumSource, AlbumUnreadable, Playlist, Track, with_year
-from nextrack.terminal import clear_progress, os_reason, print_error, show_progress
+from nextrack.terminal import clear_progress, linked, os_reason, print_error, show_progress
 from nextrack.versions import (
     EarlierVersions,
     SearchFailed,
@@ -75,6 +76,7 @@ class Unavailable:
 class Failed:
     position: str
     reason: str
+    """Meant for stderr, because the Tracks in it may be links."""
     update_might_help: bool = False
 
 
@@ -129,7 +131,10 @@ class _Planner:
             try:
                 preferred = preferred_version(self._youtube_music, track, self._memory)
             except SearchFailed as error:
-                return Failed(position, str(error))
+                shown = linked(track, sys.stderr)
+                return Failed(
+                    position, f"Could not search for an Extended Mix of {shown}: {error}"
+                )
         if first := self._earlier.duplicate_of(preferred):
             return Duplicate(position, track, preferred, self._position(first))
         if contains_year(self._settings.filename_template):
@@ -187,8 +192,9 @@ class _Planner:
         if first != position:
             return Failed(
                 position,
-                f"Same file name as {first}: {preferred.label} and {other.label} would both be "
-                f"{name}. To tell them apart, add a field such as %(id)s to --filename-template",
+                f"Same file name as {first}: {linked(preferred, sys.stderr)} and "
+                f"{linked(other, sys.stderr)} would both be {name}. "
+                "To tell them apart, add a field such as %(id)s to --filename-template",
             )
         target = self._settings.output / name
         exists = target.exists()
@@ -211,11 +217,13 @@ def _ignoring_case(name: str) -> str:
 def download_failure(position: str, preferred: Track, error: DownloadFailed) -> Unavailable | Failed:
     if preferred.greyed_out and isinstance(error, VideoUnplayable):
         return Unavailable(position, preferred, str(error))
-    return Failed(position, f"Download failed: {preferred.label} ({error})", update_might_help=True)
+    shown = linked(preferred, sys.stderr)
+    return Failed(position, f"Download failed: {shown} ({error})", update_might_help=True)
 
 
 def save_failure(position: str, preferred: Track, error: OSError) -> Failed:
-    return Failed(position, f"Could not save the file: {preferred.label} ({os_reason(error)})")
+    shown = linked(preferred, sys.stderr)
+    return Failed(position, f"Could not save the file: {shown} ({os_reason(error)})")
 
 
 def _require_video(track: Track) -> str:
@@ -229,5 +237,5 @@ def with_year_if_known(youtube_music: AlbumSource, track: Track) -> Track:
         return with_year(youtube_music, track)
     except AlbumUnreadable as error:
         clear_progress()
-        print_error(f"Warning: No year for {track.label}: {error}")
+        print_error(f"Warning: No year for {linked(track, sys.stderr)}: {error}")
         return track

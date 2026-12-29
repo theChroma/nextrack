@@ -3,8 +3,11 @@
 import os
 import sys
 from contextlib import suppress
+from typing import TextIO
 
 from yt_dlp.utils import supports_terminal_sequences, windows_enable_vt_mode
+
+from nextrack.playlist import Track
 
 
 def someone_can_answer() -> bool:
@@ -25,29 +28,31 @@ def os_reason(error: OSError) -> str:
 def highlighted(text: str) -> str:
     """The text in green, if the output goes to a terminal that shows colors."""
     # See https://no-color.org.
-    if os.environ.get("NO_COLOR") or not _understands_sequences():
+    if os.environ.get("NO_COLOR") or not _understands_sequences(sys.stdout):
         return text
     return f"\033[32m{text}\033[0m"
 
 
-def linked(text: str, url: str | None) -> str:
-    """The text as a link, if there is a URL and the output goes to a terminal.
+def linked(track: Track, stream: TextIO, text: str | None = None) -> str:
+    """The label of the Track, or the text that stands for it, as a link to the Track.
 
+    It is only a link if there is a video and the stream it is meant for is a terminal.
     Terminals that do not know links show just the text.
     """
-    if url is None or not _understands_sequences():
+    text = track.label if text is None else text
+    if track.url is None or not _understands_sequences(stream):
         return text
-    return f"\033]8;;{url}\033\\{text}\033]8;;\033\\"
+    return f"\033]8;;{track.url}\033\\{text}\033]8;;\033\\"
 
 
-def _understands_sequences() -> bool:
+def _understands_sequences(stream: TextIO) -> bool:
     if os.environ.get("TERM") == "dumb":
         return False
     if os.name == "nt":
         # The classic Windows console only does so if asked to. Without a console this fails.
         with suppress(Exception):
             windows_enable_vt_mode()
-    return bool(supports_terminal_sequences(sys.stdout))
+    return bool(supports_terminal_sequences(stream))
 
 
 _PROGRESS_WIDTH = 30

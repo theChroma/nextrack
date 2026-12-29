@@ -363,7 +363,7 @@ def test_nothing_is_looked_up_for_a_video_uploaded_by_a_user() -> None:
 
 @pytest.mark.parametrize("wanted", [track("Foo"), album_track("Foo")])
 def test_failed_search_is_reported(wanted: Track) -> None:
-    with pytest.raises(SearchFailed, match="Extended Mix of A - Foo: .*503"):
+    with pytest.raises(SearchFailed, match="503"):
         preferred_version(Unreachable(), wanted)
 
 

@@ -82,7 +82,7 @@ class FakeYouTube:
     """
 
     def __init__(self, broken: str | None = None, *, unplayable: str | None = None) -> None:
-        self.errors: dict[str | None, DownloadFailed] = {}
+        self.errors: dict[str | None, Exception] = {}
         if broken:
             self.errors[broken] = DownloadFailed("HTTP Error 403: Forbidden")
         if unplayable:
@@ -1524,6 +1524,107 @@ def test_greyed_out_track_is_a_link_to_youtube_if_there_is_a_video(
     greyed_out = link("Kevin McKay - No Scrubs", "https://www.youtube.com/watch?v=greyed-out")
     assert f"[1/2] Not available: {greyed_out} (" in output
     assert "[2/2] Not available: A - Foo (" in output
+
+
+MUSIC = "https://music.youtube.com/watch?v="
+
+
+def test_failed_tracks_are_links_right_away_and_at_the_end(
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    terminal.will_answer()
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    youtube_music = BrokenSearch("Search")
+    youtube_music.playlist["tracks"] = [
+        playlist_entry("search", "Search", "A"),
+        playlist_entry("download", "Download", "A"),
+        playlist_entry("convert", "Convert", "A"),
+        playlist_entry("save", "Save", "A"),
+        playlist_entry("name", "Save", "B"),
+    ]
+    youtube = FakeYouTube(broken="download")
+    youtube.errors["convert"] = ConversionFailed("broken")
+    (tmp_path / "Save.m4a").mkdir()
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_TITLE,
+        "--on-conflict",
+        "replace",
+        youtube_music=youtube_music,
+        youtube=youtube,
+    )
+
+    errors = capsys.readouterr().err
+    save = link("A - Save", f"{MUSIC}save")
+    for message in (
+        f"[1/5] Could not search for an Extended Mix of {link('A - Search', f'{MUSIC}search')}: ",
+        f"[2/5] Download failed: {link('A - Download', f'{MUSIC}download')} (",
+        f"[3/5] Conversion failed: {link('A - Convert', f'{MUSIC}convert')} (",
+        f"[4/5] Could not save the file: {save} (",
+        f"[5/5] Same file name as [4/5]: {link('B - Save', f'{MUSIC}name')} and {save} would",
+    ):
+        assert errors.count(message) == 2, message
+
+
+def test_track_in_a_warning_is_a_link(
+    tmp_path: Path,
+    terminal: Terminal,
+    colors: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    terminal.will_answer()
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+    youtube_music = FakeYouTubeMusic()
+    youtube_music.album["id"] = "another"
+
+    nextrack(URL, "-o", str(tmp_path), "--no-extended-search", youtube_music=youtube_music)
+
+    track = link("David Novacek, George Cooper - Sientela (Radio Edit)", f"{MUSIC}0RlxUPQgAIM")
+    assert f"Warning: No year for {track}: " in capsys.readouterr().err
+
+
+def test_errors_contain_no_links_if_only_they_go_to_a_file(
+    tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.will_answer()
+
+    nextrack(URL, "-o", str(tmp_path), youtube=FakeYouTube(broken="cS-kmwDhBAQ"))
+
+    output, errors = capsys.readouterr()
+    assert "\033]8;;" in output
+    assert "[2/4] Download failed: FISHER, Gotye, Chris Lake - Somebody (" in errors
+    assert "\033" not in errors
+
+
+def test_file_names_are_links_to_the_tracks_they_stand_for(
+    tmp_path: Path, terminal: Terminal, colors: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "Foo.m4a").write_text("mine")
+    (tmp_path / "Bar.m4a").write_text("mine")
+    terminal.will_answer("s", "r")
+
+    nextrack(
+        URL,
+        "-o",
+        str(tmp_path),
+        *BY_TITLE,
+        youtube_music=music_with(playlist_entry("foo", "Foo", "A"), playlist_entry("bar", "Bar", "A")),
+    )
+
+    output = capsys.readouterr().out
+    foo, bar = link("Foo.m4a", f"{MUSIC}foo"), link("Bar.m4a", f"{MUSIC}bar")
+    assert f"[1/2] Already exists: {foo} [S/r/sa/ra] " in output
+    assert f"[2/2] Already exists: {bar} [S/r/sa/ra] " in output
+    assert f"[1/2] Already exists, skipped: {foo}\n" in output
+    assert f"[2/2] Downloading: {bar}\n" in output
 
 
 def test_nothing_is_a_link_if_the_terminal_shows_only_text(

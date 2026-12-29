@@ -44,7 +44,6 @@ from nextrack.playlist import (
     InvalidPlaylistUrl,
     PlaylistSource,
     PlaylistUnreadable,
-    Track,
     VideoListing,
     playlist_id_from_url,
     read_playlist,
@@ -302,9 +301,9 @@ def _show_plans(plans: Iterable[Plan], failures: "_Failures", *, dry_run: bool) 
             case Failed() | Unavailable():
                 _report(plan, failures)
             case Duplicate() | Download() | AlreadyThere():
-                shown = _linked_label(plan.track)
+                shown = linked(plan.track, sys.stdout)
                 if plan.preferred.label != plan.track.label:
-                    shown = highlighted(f"{shown} -> {_linked_label(plan.preferred)}")
+                    shown = highlighted(f"{shown} -> {linked(plan.preferred, sys.stdout)}")
                     extended += 1
                 if isinstance(plan, Duplicate):
                     shown = f"Duplicate of {plan.first}: {shown}"
@@ -326,12 +325,8 @@ def _report(plan: Failed | Unavailable, failures: "_Failures") -> None:
     if isinstance(plan, Failed):
         failures.add(f"{plan.position} {plan.reason}", plan.update_might_help)
     else:
-        shown = _linked_label(plan.preferred)
+        shown = linked(plan.preferred, sys.stdout)
         print(f"{plan.position} Not available: {shown} ({plan.reason})")
-
-
-def _linked_label(track: Track) -> str:
-    return linked(track.label, track.url)
 
 
 def _download(
@@ -356,7 +351,7 @@ def _download(
         )
     if on_conflict == "ask":
         for plan in _ask_what_to_skip([plan for plan in downloads if plan.is_conflict]):
-            print(f"{plan.position} Already exists, skipped: {plan.name}")
+            print(f"{plan.position} Already exists, skipped: {_linked_name(plan)}")
             downloads.remove(plan)
             skipped += 1
     if downloads and not args.yes and not _confirmed(len(downloads)):
@@ -367,7 +362,7 @@ def _download(
 
     mention_quality = args.audio_quality is not None
     for plan in downloads:
-        print(f"{plan.position} Downloading: {plan.name}", flush=True)
+        print(f"{plan.position} Downloading: {_linked_name(plan)}", flush=True)
         preferred = plan.preferred
         if args.embed_metadata and not contains_year(args.filename_template):
             preferred = with_year_if_known(youtube_music, preferred)
@@ -377,7 +372,8 @@ def _download(
         try:
             audio = save_audio(youtube, preferred, settings, plan.target, replace=plan.is_conflict)
         except ConversionFailed as error:
-            failures.add(f"{plan.position} Conversion failed: {preferred.label} ({error})")
+            shown = linked(preferred, sys.stderr)
+            failures.add(f"{plan.position} Conversion failed: {shown} ({error})")
         except OSError as error:
             _report(save_failure(plan.position, preferred, error), failures)
         except DownloadFailed as error:
@@ -397,6 +393,10 @@ def _download(
         f"{_counted(duplicates, 'Duplicate', 'Duplicates')}, {len(failures)} failed"
     )
     return 1 if unavailable else 0
+
+
+def _linked_name(plan: Download) -> str:
+    return linked(plan.preferred, sys.stdout, plan.name)
 
 
 def _confirmed(downloads: int) -> bool:
@@ -430,7 +430,7 @@ def _ask_what_to_skip(conflicts: Sequence[Download]) -> list[Download]:
     print("  ra  replace this and all remaining")
     to_skip: list[Download] = []
     for index, plan in enumerate(conflicts):
-        question = f"{plan.position} Already exists: {plan.name} [S/r/sa/ra] "
+        question = f"{plan.position} Already exists: {_linked_name(plan)} [S/r/sa/ra] "
         match _answer(question, _CONFLICT_CHOICES, if_input_ends="skip all"):
             case "skip":
                 to_skip.append(plan)

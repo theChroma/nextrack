@@ -14,6 +14,7 @@ from nextrack.audio import Audio, AudioSettings, DownloadFailed, VideoUnplayable
 from nextrack.conversion import finish_audio
 from nextrack.loggers import Silence, WarningsOnly
 from nextrack.playlist import PlaylistUnreadable, Track, Video
+from nextrack.terminal import linked
 
 _BEST = "bestaudio/best"
 
@@ -118,7 +119,7 @@ def _album_cover(ytdl: YoutubeDL, track: Track, directory: Path) -> Path | None:
     try:
         file.write_bytes(ytdl.urlopen(track.cover_url).read())
     except RequestError as error:
-        print(f"Warning: No cover for {track.label}: {error}", file=sys.stderr)
+        print(f"Warning: No cover for {linked(track, sys.stderr)}: {error}", file=sys.stderr)
         return None
     return file
 
