@@ -705,7 +705,7 @@ def test_nothing_starts_without_ffmpeg(
     exit_code = nextrack(URL, "-o", str(tmp_path))
 
     assert exit_code == 1
-    assert f"{missing} was not found" in capsys.readouterr().err
+    assert capsys.readouterr().err.startswith(f"Error: {missing} was not found")
     assert files_in(tmp_path) == {}
 
 
@@ -736,7 +736,9 @@ def test_link_without_a_playlist_is_a_usage_error(capsys: pytest.CaptureFixture[
         nextrack("https://music.youtube.com/watch?v=cS-kmwDhBAQ")
 
     assert exit_info.value.code == 2
-    assert "not a link to a YouTube Music playlist" in capsys.readouterr().err
+    errors = capsys.readouterr().err
+    assert errors.startswith("Usage: nextrack ")
+    assert "\nError: Not a link to a YouTube Music playlist" in errors
 
 
 @pytest.mark.parametrize("target", ["file", "file/new/library"])
@@ -983,6 +985,23 @@ def test_help_explains_every_option(capsys: pytest.CaptureFixture[str]) -> None:
         "--dry-run",
     ):
         assert option in help_text
+
+
+def test_help_starts_everything_with_a_capital_letter(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Wide enough for each explanation to be in the same line as its option.
+    monkeypatch.setenv("COLUMNS", "1000")
+
+    with pytest.raises(SystemExit):
+        nextrack("--help")
+
+    lines = [line for line in capsys.readouterr().out.splitlines() if line]
+    explanations = [line.split("  ")[-1].strip() for line in lines if line.startswith("  ")]
+    headings = [line for line in lines if not line.startswith((" ", "https://"))]
+    assert "Show this help and exit" in explanations
+    assert {"Arguments:", "Options:"} <= set(headings)
+    assert [text for text in explanations + headings if text[0].islower()] == []
 
 
 def test_help_ends_with_the_legal_notice(capsys: pytest.CaptureFixture[str]) -> None:

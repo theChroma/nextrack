@@ -11,7 +11,7 @@ import sys
 from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from pathlib import Path
-from typing import Protocol
+from typing import Any, NoReturn, Protocol
 
 from ytmusicapi import YTMusic
 
@@ -143,7 +143,8 @@ def main(
     except OSError as error:
         return _fail(f"Cannot use {args.output}: {os_reason(error)}")
     except KeyboardInterrupt:
-        exit_code = _fail("Stopped. Files downloaded so far are kept.")
+        print_error("Stopped. Files downloaded so far are kept.")
+        exit_code = 1
     finally:
         memory.close()
     if failures:
@@ -158,95 +159,120 @@ You may redistribute it under the terms of that license:
 https://github.com/theChroma/nextrack/blob/main/LICENSE"""
 
 
-class _KeepLinesOfEpilog(argparse.HelpFormatter):
-    """Wraps the help as usual, except for the legal notice, whose link has to stay whole."""
+class _HelpFormatter(argparse.HelpFormatter):
+    """Formats the help as usual, with two exceptions.
+
+    The usage starts with a capital letter, and the legal notice is not wrapped, because its link
+    has to stay whole.
+    """
+
+    def add_usage(
+        self,
+        usage: str | None,
+        actions: Iterable[argparse.Action],
+        groups: Iterable[Any],
+        prefix: str | None = None,
+    ) -> None:
+        super().add_usage(usage, actions, groups, "Usage: " if prefix is None else prefix)
 
     def _fill_text(self, text: str, width: int, indent: str) -> str:
         return text if text == _LEGAL_NOTICE else super()._fill_text(text, width, indent)
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        """Like the original, but the message looks like that of any other error."""
+        self.print_usage(sys.stderr)
+        self.exit(2, f"Error: {message[:1].upper()}{message[1:]}\n")
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="nextrack",
         description="Download the audio of every track in a YouTube Music playlist: "
         "of its extended mix if there is one, otherwise of the track itself. "
         "Duplicates are only downloaded once. "
         "The playlist has to be public or unlisted, and is never changed.",
         epilog=_LEGAL_NOTICE,
-        formatter_class=_KeepLinesOfEpilog,
+        formatter_class=_HelpFormatter,
+        add_help=False,
     )
-    parser.add_argument("playlist_url", metavar="playlist-url", help="link to the playlist")
-    parser.add_argument(
+    # Instead of the groups and the --help of argparse, which are in lowercase.
+    arguments = parser.add_argument_group("Arguments")
+    options = parser.add_argument_group("Options")
+    arguments.add_argument("playlist_url", metavar="playlist-url", help="Link to the playlist")
+    options.add_argument("-h", "--help", action="help", help="Show this help and exit")
+    options.add_argument(
         "-o",
         "--output",
         metavar="DIR",
         type=Path,
         default=Path(),
-        help="target directory (default: current directory)",
+        help="Target directory (default: current directory)",
     )
-    parser.add_argument(
+    options.add_argument(
         "--format",
         choices=("best", *EXTENSIONS),
         default="m4a",
-        help="audio format; best keeps whatever YouTube has (default: m4a)",
+        help="Audio format; best keeps whatever YouTube has (default: m4a)",
     )
-    parser.add_argument(
+    options.add_argument(
         "--audio-quality",
         metavar="QUALITY",
         type=_audio_quality,
         help="0 (best) to 10, or a bitrate such as 320K. "
         "Has no effect on lossless formats and on audio that is copied unchanged (default: 0)",
     )
-    parser.add_argument(
+    options.add_argument(
         "--filename-template",
         metavar="TEMPLATE",
         type=_filename_template,
-        help="file name in yt-dlp's template syntax, for example "
+        help="File name in yt-dlp's template syntax, for example "
         '"%%(artist)s/%%(title)s.%%(ext)s". Knows id, title, artist, artists, album, '
         "release_year and ext (default: Artist 1, Artist 2 - Title)",
     )
-    parser.add_argument(
+    options.add_argument(
         "--no-embed-metadata",
         dest="embed_metadata",
         action="store_false",
-        help="leave out the tags: title, artists, album and year",
+        help="Leave out the tags: title, artists, album and year",
     )
-    parser.add_argument(
+    options.add_argument(
         "--no-embed-thumbnail",
         dest="embed_thumbnail",
         action="store_false",
-        help="leave out the cover",
+        help="Leave out the cover",
     )
-    parser.add_argument(
+    options.add_argument(
         "--no-extended-search",
         dest="extended_search",
         action="store_false",
-        help="do not search for extended mixes; download each track as it is",
+        help="Do not search for extended mixes; download each track as it is",
     )
-    parser.add_argument(
+    options.add_argument(
         "--on-conflict",
         choices=("ask", "skip", "replace"),
         default="ask",
-        help="what to do with files that already exist; ask does so before the first download, "
+        help="What to do with files that already exist; ask does so before the first download, "
         "and skips them if there is no terminal (default: ask)",
     )
-    parser.add_argument(
+    options.add_argument(
         "--refresh",
         action="store_true",
-        help="search for all extended mixes again, instead of using the search results of the "
+        help="Search for all extended mixes again, instead of using the search results of the "
         "last 7 days",
     )
-    parser.add_argument(
+    options.add_argument(
         "-y",
         "--yes",
         action="store_true",
-        help="download without asking for confirmation. What happens to files that already exist "
+        help="Download without asking for confirmation. What happens to files that already exist "
         "is up to --on-conflict",
     )
-    parser.add_argument(
+    options.add_argument(
         "--dry-run",
         action="store_true",
-        help="only show what is otherwise shown before the first download: which version of each "
+        help="Only show what is otherwise shown before the first download: which version of each "
         "track would be downloaded, which tracks are duplicates, which files already exist and "
         "which tracks would get the same file name. Download nothing and ask nothing",
     )
@@ -424,10 +450,10 @@ def _ask_what_to_skip(conflicts: Sequence[Download]) -> list[Download]:
     if not conflicts:
         return []
     print(f"{_counted(len(conflicts), 'file', 'files')} already there. Your choices for each:")
-    print("  s   skip (default)")
-    print("  r   replace")
-    print("  sa  skip this and all remaining")
-    print("  ra  replace this and all remaining")
+    print("  s   Skip (default)")
+    print("  r   Replace")
+    print("  sa  Skip this and all remaining")
+    print("  ra  Replace this and all remaining")
     to_skip: list[Download] = []
     for index, plan in enumerate(conflicts):
         question = f"{plan.position} Already exists: {_linked_name(plan)} [S/r/sa/ra] "
@@ -525,5 +551,5 @@ def _counted(number: int, singular: str, plural: str) -> str:
 
 
 def _fail(message: str) -> int:
-    print_error(f"nextrack: {message}")
+    print_error(f"Error: {message}")
     return 1
