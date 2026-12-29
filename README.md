@@ -2,6 +2,8 @@
 
 Downloads the Tracks of a public or unlisted YouTube Music Playlist as audio files with tags and a cover, without a login. Where there is an Extended Mix of a Track, you get that instead, and Duplicates are only downloaded once. The Playlist itself is never changed.
 
+[How nextrack works](docs/how-it-works.md) explains the steps of a run and the reasons behind them.
+
 ## Install
 
 Either way you need [ffmpeg](https://ffmpeg.org/download.html), and it has to be on your `PATH`.
