@@ -12,32 +12,32 @@ Terms such as track, extended mix and duplicate are defined in the [glossary](..
 
 | Option | Default | Meaning |
 |---|---|---|
-| `-o`, `--output` | current directory | Target directory. It is created if it is missing |
+| `-o`, `--output` | Current directory | Target directory. It is created if it is missing |
 | `--format` | `m4a` | Audio format, see [Formats](#formats) |
 | `--audio-quality` | `0` | `0` (best) to `10`, or a bitrate such as `320K`, see [Audio quality](#audio-quality) |
 | `--filename-template` | `Artist 1, Artist 2 - Title` | File name, see [File name templates](#file-name-templates) |
-| `--no-embed-metadata` | tags on | Leave out title, artists, album and year |
-| `--no-embed-thumbnail` | cover on | Leave out the cover |
-| `--no-extended-search` | search on | Do not search for extended mixes; download each track as it is |
+| `--no-embed-metadata` | Tags on | Leave out title, artists, album and year |
+| `--no-embed-thumbnail` | Cover on | Leave out the cover |
+| `--no-extended-search` | Search on | Do not search for extended mixes; download each track as it is |
 | `--on-conflict` | `ask` | What to do with files that already exist: `ask`, `skip` or `replace`, see [Existing files](#existing-files) |
-| `--refresh` | off | Search for all extended mixes again instead of using [remembered searches](#remembered-searches) |
-| `-y`, `--yes` | off | Download without asking for confirmation. Necessary where there is no terminal, except with `--dry-run`. What happens to files that already exist is up to `--on-conflict` |
-| `--dry-run` | off | Only show the [overview](#overview). Download nothing and ask nothing |
+| `--refresh` | Off | Search for all extended mixes again instead of using [remembered searches](#remembered-searches) |
+| `-y`, `--yes` | Off | Download without asking for confirmation. Necessary where there is no terminal, except with `--dry-run`. What happens to files that already exist is up to `--on-conflict` |
+| `--dry-run` | Off | Only show the [overview](#overview). Download nothing and ask nothing |
 | `-h`, `--help` | | Show the options and exit |
 
 ## Formats
 
 | `--format` | Extension | Quality | Cover |
 |---|---|---|---|
-| `aac` | `.m4a` | lossy | yes |
-| `alac` | `.m4a` | lossless | yes |
-| `flac` | `.flac` | lossless | yes |
-| `m4a` | `.m4a` | lossy | yes |
-| `mp3` | `.mp3` | lossy | yes |
-| `opus` | `.opus` | lossy | yes |
-| `vorbis` | `.ogg` | lossy | yes |
-| `wav` | `.wav` | lossless | no |
-| `best` | `.opus`, `.ogg` or `.m4a` | whatever YouTube has | yes |
+| `aac` | `.m4a` | Lossy | Yes |
+| `alac` | `.m4a` | Lossless | Yes |
+| `flac` | `.flac` | Lossless | Yes |
+| `m4a` | `.m4a` | Lossy | Yes |
+| `mp3` | `.mp3` | Lossy | Yes |
+| `opus` | `.opus` | Lossy | Yes |
+| `vorbis` | `.ogg` | Lossy | Yes |
+| `wav` | `.wav` | Lossless | No |
+| `best` | `.opus`, `.ogg` or `.m4a` | Whatever YouTube has | Yes |
 
 Tracks that YouTube Music does not assign to an album, such as most videos, have no album and year in their tags.
 

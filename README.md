@@ -61,10 +61,10 @@ Some common options to add:
 
 | To | Add |
 |---|---|
-| only see what would be downloaded | `--dry-run` |
-| get MP3 files in the directory `music` | `--format mp3 -o music` |
-| be asked nothing and keep existing files, for example in a script | `--yes --on-conflict skip` |
-| get each track as it is in the playlist | `--no-extended-search` |
+| Only see what would be downloaded | `--dry-run` |
+| Get MP3 files in the directory `music` | `--format mp3 -o music` |
+| Be asked nothing and keep existing files, for example in a script | `--yes --on-conflict skip` |
+| Get each track as it is in the playlist | `--no-extended-search` |
 
 The [reference](docs/reference.md) has all options, formats, file name templates and exit codes.
 
