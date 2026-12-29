@@ -18,9 +18,9 @@ Finding, downloading and tagging the extended mix of every track by hand is tedi
 
 **More documentation**
 
-- [Reference](docs/reference.md): all options, formats, file name templates and exit codes
-- [How nextrack works](docs/how-it-works.md): the steps of a run and the reasons behind them
-- [Glossary](GLOSSARY.md): what terms such as track and extended mix mean
+- [Reference](https://github.com/theChroma/nextrack/blob/main/docs/reference.md): all options, formats, file name templates and exit codes
+- [How nextrack works](https://github.com/theChroma/nextrack/blob/main/docs/how-it-works.md): the steps of a run and the reasons behind them
+- [Glossary](https://github.com/theChroma/nextrack/blob/main/GLOSSARY.md): what terms such as track and extended mix mean
 
 ## Install
 
@@ -41,7 +41,7 @@ Run it from the directory it is in, as `.\nextrack.exe` on Windows and `./nextra
 You need [uv](https://docs.astral.sh/uv/).
 
 ```
-uv tool install git+https://github.com/theChroma/nextrack
+uv tool install nextrack
 ```
 
 ## Use
@@ -66,7 +66,7 @@ Some common options to add:
 | Be asked nothing and keep existing files, for example in a script | `--yes --on-conflict skip` |
 | Get each track as it is in the playlist | `--no-extended-search` |
 
-The [reference](docs/reference.md) has all options, formats, file name templates and exit codes.
+The [reference](https://github.com/theChroma/nextrack/blob/main/docs/reference.md) has all options, formats, file name templates and exit codes.
 
 ### If tracks fail
 
@@ -92,13 +92,13 @@ The Live tests workflow runs the tests against the real YouTube every Friday. It
 
 ### Release
 
-Pushing a tag such as `v0.1.0` builds the executables for Windows and Linux and publishes them as a GitHub Release, together with the licenses. Started by hand, the Release workflow only builds them, for trying them out. To build the one for your own system into `dist/`:
+Pushing a tag such as `v0.1.0` builds the executables for Windows and Linux and publishes them as a GitHub Release, together with the licenses. It also publishes the package on [PyPI](https://pypi.org/project/nextrack/), so raise the version in `pyproject.toml` first: PyPI accepts each version only once. Started by hand, the Release workflow only builds them, for trying them out. To build the one for your own system into `dist/`:
 
 ```
 uv run --managed-python --no-dev --group build pyinstaller nextrack.spec
 ```
 
-If you pass it on, the licenses have to go with it: [LICENSE](LICENSE), and the file that this writes:
+If you pass it on, the licenses have to go with it: [LICENSE](https://github.com/theChroma/nextrack/blob/main/LICENSE), and the file that this writes:
 
 ```
 uv run --managed-python --no-dev --isolated third_party_licenses.py > dist/THIRD_PARTY_LICENSES.txt
@@ -106,6 +106,6 @@ uv run --managed-python --no-dev --isolated third_party_licenses.py > dist/THIRD
 
 ## License
 
-Copyright (C) 2026 theChroma. nextrack is free software under the [GNU General Public License](LICENSE), version 3 or any later version, and comes without any warranty.
+Copyright (C) 2026 theChroma. nextrack is free software under the [GNU General Public License](https://github.com/theChroma/nextrack/blob/main/LICENSE), version 3 or any later version, and comes without any warranty.
 
 The executables also contain other software, such as yt-dlp, mutagen and Deno. Each release lists it in `THIRD_PARTY_LICENSES.txt`, with the licenses and where to find the source code.

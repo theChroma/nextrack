@@ -1,15 +1,29 @@
 [project]
 name = "nextrack"
-version = "1.0.0"
+version = "1.0.1"
 description = "Downloads the tracks of a YouTube Music playlist as audio files for a DJ library"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+keywords = ["youtube-music", "playlist", "downloader", "dj", "extended-mix"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio",
+]
 dependencies = [
     "yt-dlp[default,deno]>=2026.12.12",
     "ytmusicapi>=1.12.5",
 ]
+
+[project.urls]
+Repository = "https://github.com/theChroma/nextrack"
+Issues = "https://github.com/theChroma/nextrack/issues"
+Releases = "https://github.com/theChroma/nextrack/releases"
 
 [project.scripts]
 nextrack = "nextrack.cli:main"

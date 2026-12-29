@@ -58,3 +58,26 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/* LICENSE
         env:
           GH_TOKEN: ${{ github.token }}
+
+  pypi:
+    name: Publish on PyPI
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      contents: read
+      # PyPI trusts this workflow, so there is no token to store.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+      - name: Build the package
+        run: uv build
+      - name: Publish the package
+        run: uv publish --trusted-publishing always
