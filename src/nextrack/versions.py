@@ -1,4 +1,4 @@
-"""Finding the Preferred Version of a Track, and telling which versions are the same."""
+"""Finding the preferred version of a track, and telling which versions are the same."""
 
 import re
 import unicodedata
@@ -20,7 +20,7 @@ from nextrack.playlist import (
 
 
 class SearchFailed(Exception):
-    """It is unknown whether the Track has an Extended Mix. The message says why."""
+    """It is unknown whether the track has an extended mix. The message says why."""
 
 
 class SongSource(AlbumSource, Protocol):
@@ -46,7 +46,7 @@ class _NoMemory:
 def preferred_version(
     source: SongSource, track: Track, memory: SearchMemory = _NoMemory()
 ) -> Track:
-    """The Extended Mix of the Track if there is one, otherwise the Track itself.
+    """The extended mix of the track if there is one, otherwise the track itself.
 
     Raises SearchFailed.
     """
@@ -59,22 +59,22 @@ type _Identity = str | tuple[frozenset[str], str]
 
 
 class EarlierVersions:
-    """The versions of earlier Tracks, to tell which Track is a Duplicate of which."""
+    """The versions of earlier tracks, to tell which track is a duplicate of which."""
 
     def __init__(self) -> None:
         self._numbers: dict[_Identity, int] = {}
 
     def add(self, version: Track, number: int) -> None:
-        """Remember the Preferred Version of the Track with this number in the Playlist."""
+        """Remember the preferred version of the track with this number in the playlist."""
         for identity in _identities(version):
             self._numbers.setdefault(identity, number)
 
     def duplicate_of(self, version: Track) -> int | None:
-        """The number of the first Track with the same version, if there is one."""
+        """The number of the first track with the same version, if there is one."""
         numbers = [self._numbers.get(identity) for identity in _identities(version)]
         first = min((number for number in numbers if number is not None), default=None)
         if first is not None:
-            # The same version may come with other artists, by which later Tracks match.
+            # The same version may come with other artists, by which later tracks match.
             self.add(version, first)
         return first
 
@@ -85,7 +85,7 @@ def _identities(version: Track) -> set[_Identity]:
     if version.video_id is not None:
         identities.add(version.video_id)
     if version.has_known_artists:
-        # Punctuation counts: "Foo 1.1" is not "Foo 11", and a wrong match loses a Track.
+        # Punctuation counts: "Foo 1.1" is not "Foo 11", and a wrong match loses a track.
         title = " ".join(_normalized(version.title).split())
         identities.add((frozenset(_artists(version)), title))
     return identities
@@ -96,7 +96,7 @@ def _from_album(source: SongSource, track: Track, memory: SearchMemory) -> Track
     if album_id is None:
         return None
     try:
-        # All of the candidates are remembered rather than the Extended Mix, so that a change of
+        # All of the candidates are remembered rather than the extended mix, so that a change of
         # the rules by which it is chosen takes effect at once.
         candidates = memory.results(
             f"album {album_id}", lambda: tracks_on_album(source, album_id)
@@ -107,7 +107,7 @@ def _from_album(source: SongSource, track: Track, memory: SearchMemory) -> Track
 
 
 def _from_search(source: SongSource, track: Track, memory: SearchMemory) -> Track | None:
-    # With a label, the search often finds the video but not the Extended Mix.
+    # With a label, the search often finds the video but not the extended mix.
     query = f"{' '.join(track.artists)} {_without_labels(track.title)} Extended"
     try:
         candidates = memory.results(
@@ -149,7 +149,7 @@ def _same_artists(one: Track, other: Track) -> bool:
 
 
 def _is_remix_by_someone_else(candidate: Track, track: Track) -> bool:
-    """Whether only the candidate is a remix, probably made by an artist the Track lacks."""
+    """Whether only the candidate is a remix, probably made by an artist the track lacks."""
     return (
         _Title.parse(candidate.title).is_remix
         and not _Title.parse(track.title).is_remix

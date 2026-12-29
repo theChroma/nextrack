@@ -1,4 +1,4 @@
-"""Naming the audio file of a Track."""
+"""Naming the audio file of a track."""
 
 import re
 from functools import cache
@@ -24,7 +24,7 @@ def check_template(template: str) -> None:
 
 
 def contains_year(template: str | None) -> bool:
-    """Whether file_name() needs the year of the Track for this template."""
+    """Whether file_name() needs the year of the track for this template."""
     return template is not None and "release_year" in template
 
 

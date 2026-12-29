@@ -1,7 +1,7 @@
 [project]
 name = "nextrack"
 version = "0.1.0"
-description = "Downloads the Tracks of a YouTube Music Playlist as audio files for a DJ library"
+description = "Downloads the tracks of a YouTube Music playlist as audio files for a DJ library"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]

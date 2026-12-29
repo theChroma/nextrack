@@ -14,7 +14,7 @@ from nextrack.youtube import YouTube
 
 pytestmark = pytest.mark.live
 
-# Our own unlisted Playlist: a song, an official music video and a user upload.
+# Our own unlisted playlist: a song, an official music video and a user upload.
 PLAYLIST = "https://music.youtube.com/playlist?list=PLEW2iCNjCBHM"
 
 
@@ -40,7 +40,7 @@ def test_real_playlist_is_read_without_a_login(tmp_path: Path) -> None:
 def test_uploads_that_only_youtube_plays_are_found(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Our own Playlist. YouTube Music greys out both of its videos.
+    # Our own playlist. YouTube Music greys out both of its videos.
     greyed_out = "https://www.youtube.com/playlist?list=PLVkiJsiRHgtc"
 
     assert main([greyed_out, "-o", str(tmp_path), "--yes"], youtube=EmptyFiles()) == 0

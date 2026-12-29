@@ -39,7 +39,7 @@ class YouTube:
                 )
                 entries = list(info["entries"])
         except DownloadError as error:
-            raise PlaylistUnreadable(f"Could not read the Playlist: {_reason(error)}") from error
+            raise PlaylistUnreadable(f"Could not read the playlist: {_reason(error)}") from error
         return [Video(entry["id"], entry["title"], entry.get("channel")) for entry in entries]
 
     def best_format(self, video_id: str) -> str:
