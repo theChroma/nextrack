@@ -2,7 +2,7 @@
 
 nextrack turns a YouTube Music Playlist into audio files in two phases. It first decides what to do with every Track, and only then downloads. Everything it needs to ask you comes between the two, so a long download never stops halfway to wait for an answer.
 
-Capitalized terms such as Track, Extended Mix and Duplicate are defined in the [glossary](../GLOSSARY.md). For the options mentioned here, see the [README](../README.md#use).
+Capitalized terms such as Track, Extended Mix and Duplicate are defined in the [glossary](../GLOSSARY.md). For the options mentioned here, see the [reference](reference.md#options).
 
 ## The steps of a run
 
@@ -80,7 +80,7 @@ A Track that turns out not to be available does not count as the first of its Du
 
 ## The memory of searches
 
-Every album and every search is a request to YouTube Music, and a dry run is often followed by a real run with the same Playlist. nextrack therefore keeps what its searches found for 7 days, in a small SQLite database in your cache directory. The README says [where it is](../README.md#extended-mixes).
+Every album and every search is a request to YouTube Music, and a dry run is often followed by a real run with the same Playlist. nextrack therefore keeps what its searches found for 7 days, in a small SQLite database in your cache directory. The reference says [where it is](reference.md#remembered-searches).
 
 - **What is kept**: all candidates that an album or a search returned, not the Extended Mix that was chosen. The choice is made again in every run, so an improved rule in a new version of nextrack takes effect at once.
 - **Finding nothing also counts.** A search without a suitable result is remembered like any other. One that failed is not, so the next run tries again.
